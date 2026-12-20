@@ -47,6 +47,13 @@ export class ReplicateError extends Error {
 }
 
 /** Minimal, dependency-free client for the official Replicate HTTP API. */
+/** owner/name -> latest version id, for models that need the version endpoint. */
+const communityVersions = new Map<string, string>();
+
+export function resetCommunityVersionCache(): void {
+  communityVersions.clear();
+}
+
 export class ReplicateClient {
   constructor(
     private base = getConfig().replicateApiBase,
@@ -114,8 +121,28 @@ export class ReplicateClient {
     }
     const [ownerName, version] = model.split(":");
     if (version) return this.request("POST", `/v1/predictions`, { version, input, ...extra });
+    const cached = communityVersions.get(ownerName!);
+    if (cached)
+      return this.request("POST", `/v1/predictions`, { version: cached, input, ...extra });
     const [owner, name] = splitModel(ownerName!);
-    return this.request("POST", `/v1/models/${owner}/${name}/predictions`, { input, ...extra });
+    return this.request<ReplicatePrediction>("POST", `/v1/models/${owner}/${name}/predictions`, {
+      input,
+      ...extra,
+    }).catch(async (e: unknown) => {
+      // Community models (e.g. openai/whisper) are not served by the official-model
+      // endpoint and answer 404. A 404 means nothing was created, so it is safe to
+      // resolve the latest version and create through the version endpoint instead.
+      if (!(e instanceof ReplicateError) || e.status !== 404) throw e;
+      const m = await this.getModel(ownerName!);
+      const v = m.latest_version?.id;
+      if (!v) throw e;
+      communityVersions.set(ownerName!, v);
+      return this.request<ReplicatePrediction>("POST", `/v1/predictions`, {
+        version: v,
+        input,
+        ...extra,
+      });
+    });
   }
 
   getPrediction(id: string): Promise<ReplicatePrediction> {

@@ -56,6 +56,17 @@ export class BudgetExceededError extends Error {
     );
   }
 }
+/**
+ * The movie is paused (usually by an earlier budget refusal). Work already in flight
+ * stops at its next paid request. It reuses the budget-pause handling, which keeps
+ * paid takes and leaves the movie paused with its original reason.
+ */
+export class PausedError extends BudgetExceededError {
+  constructor(reason: string, committed: number, budget: number) {
+    super(committed, 0, budget);
+    this.message = reason;
+  }
+}
 export class PredictionFailedError extends Error {
   constructor(
     message: string,
@@ -126,9 +137,23 @@ async function reserve(opts: RunPredictionOptions, inputHash: string): Promise<P
   const sql = await db();
   return sql.begin(async (tx) => {
     if (opts.movieId) {
-      const [movie] = await tx<{ params: { budgetUsd?: number }; cancel_requested: boolean }[]>`
-        select params, cancel_requested from movies where id = ${opts.movieId} for update`;
+      const [movie] = await tx<
+        {
+          params: { budgetUsd?: number };
+          cancel_requested: boolean;
+          status: string;
+          pause_reason: string | null;
+        }[]
+      >`
+        select params, cancel_requested, status, pause_reason from movies where id = ${opts.movieId} for update`;
       if (movie?.cancel_requested) throw new CanceledError();
+      if (movie?.status === "paused") {
+        throw new PausedError(
+          movie.pause_reason ?? "Production is paused",
+          0,
+          movie.params?.budgetUsd ?? 0,
+        );
+      }
       const budget = movie?.params?.budgetUsd;
       if (budget !== undefined) {
         const [r] = await tx<{ total: number | null }[]>`

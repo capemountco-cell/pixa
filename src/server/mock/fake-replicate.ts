@@ -49,6 +49,9 @@ export interface FakeReplicate {
   stats: () => { created: number; byModel: Record<string, number> };
 }
 
+/** Community (non-official) models: Replicate only accepts them via the version endpoint. */
+const NON_OFFICIAL = /^openai\/whisper$/;
+
 const LATENCY: [RegExp, number][] = [
   [/seedance/, 2500],
   [/seedream|flux|image/, 500],
@@ -125,6 +128,9 @@ export async function startFakeReplicate(opts: FakeReplicateOptions): Promise<Fa
   const failEvery =
     opts.failFirstRenderEvery ?? Number(process.env["MOCK_FAIL_FIRST_RENDER_EVERY"] ?? 0);
   const preds = new Map<string, MockPrediction>();
+  const versionToModel = new Map<string, string>(
+    FIXTURES.map((f) => [`mock-${hash(f.model).slice(0, 16)}`, f.model] as [string, string]),
+  );
   const files = new Map<string, { path: string; mime: string }>();
   const seenRenderPrompts = new Map<string, number>();
   let created = 0;
@@ -527,12 +533,28 @@ export async function startFakeReplicate(opts: FakeReplicateOptions): Promise<Fa
           },
         });
       }
-      // POST /v1/models/{owner}/{name}/predictions
-      if (req.method === "POST" && parts[1] === "models" && parts[4] === "predictions") {
-        const model = `${parts[2]}/${parts[3]}`;
+      // POST /v1/models/{owner}/{name}/predictions (official models only, as on Replicate)
+      // POST /v1/predictions {version} (any model, by version id)
+      const officialCreate =
+        req.method === "POST" && parts[1] === "models" && parts[4] === "predictions";
+      const versionCreate =
+        req.method === "POST" && parts[1] === "predictions" && parts.length === 2;
+      if (officialCreate || versionCreate) {
+        let model: string;
+        let rawBody: Buffer | undefined;
+        if (officialCreate) {
+          model = `${parts[2]}/${parts[3]}`;
+          if (NON_OFFICIAL.test(model)) return send(res, 404, { detail: "Not found." });
+        } else {
+          rawBody = await readBody(req);
+          const v = (JSON.parse(rawBody.toString() || "{}") as { version?: string }).version;
+          const m = v ? versionToModel.get(v) : undefined;
+          if (!m) return send(res, 422, { detail: "Invalid version or not permitted" });
+          model = m;
+        }
         const fx = fixtureFor(model);
         if (!fx) return send(res, 404, { detail: "Model not found" });
-        const body = JSON.parse((await readBody(req)).toString() || "{}") as {
+        const body = JSON.parse((rawBody ?? (await readBody(req))).toString() || "{}") as {
           input?: Record<string, unknown>;
           webhook?: string;
         };

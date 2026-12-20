@@ -4,7 +4,7 @@ An internal studio that turns reference material into finished, vertical (9:16) 
 
 Video is rendered with **Seedance on Replicate** (`bytedance/seedance-2.5` by default). Every other model is configurable too.
 
-> Status: the full pipeline is implemented and tested end to end against a **mock Replicate server** that speaks the real API. The **live** Replicate path has not been run yet. Run `npm run smoke:live` with a token before relying on it (see below).
+> Status: the full pipeline is tested end to end against a **mock Replicate server** that speaks the real API. The **live** smoke test (`npm run smoke:live`) passed on 2026-12-20. It produced a 10-second, 1080×1920 bilingual draft movie for $2.67 in confirmed Replicate spend. That run found that `openai/whisper` (a community model) must be called by version. That is now handled, and verified with a live Whisper prediction. Longer live movies have not been run yet.
 
 This project was started with [Lovable](https://lovable.dev/projects/ebd4e5e9-caed-4f78-8c45-ef6de200cc35) and is built on TanStack Start.
 
@@ -130,4 +130,6 @@ The pipeline tests run the real client, adapter, schema validation, Files API, p
 PIXA_LIVE_SMOKE=1 REPLICATE_API_TOKEN=r8_... PIXA_LIVE_BUDGET=6 npm run smoke:live
 ```
 
-It fetches the live schemas of every configured model, then produces a 10-second draft movie within the budget. **Run this before trusting the live workflow**: only the mock path has been exercised so far.
+It fetches the live schemas of every configured model, then produces a 10-second draft movie within the budget (about $2.70 at current prices).
+
+**Behind an HTTPS proxy:** Node's built-in `fetch` ignores `HTTPS_PROXY` unless `NODE_USE_ENV_PROXY=1` is set (Node 22.21+/24). Set it for the web server, the worker and the smoke test. If the proxy injects the Replicate credential itself, give `REPLICATE_API_TOKEN` any placeholder value (for example `proxy-injected`) so the app runs in live mode.
