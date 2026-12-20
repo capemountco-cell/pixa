@@ -13,6 +13,8 @@ export async function logEvent(
             values (${movieId}, ${opts.level ?? "info"}, ${stage}, ${message.slice(0, 2000)}, ${json(opts.data ?? null)})`;
   if (process.env["PIXA_LOG_STDOUT"] !== "0") {
     const tag = movieId ? movieId.slice(0, 8) : "-";
-    console.log(`[${new Date().toISOString()}] ${opts.level ?? "info"} ${tag} ${stage ?? ""} ${message}`);
+    console.log(
+      `[${new Date().toISOString()}] ${opts.level ?? "info"} ${tag} ${stage ?? ""} ${message}`,
+    );
   }
 }

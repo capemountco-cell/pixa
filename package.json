@@ -11,7 +11,14 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "start": "node .output/server/index.mjs",
+    "worker": "tsx src/worker-main.ts",
+    "dev:all": "concurrently -k -n web,worker \"vite dev\" \"tsx watch src/worker-main.ts\"",
+    "test:unit": "vitest run --exclude 'src/server/__tests__/**'",
+    "test:pipeline": "vitest run src/server/__tests__",
+    "smoke:live": "PIXA_LIVE_SMOKE=1 vitest run src/server/__tests__/live-smoke.test.ts",
+    "typecheck": "tsc --noEmit -p ."
   },
   "overrides": {
     "rolldown": "1.2.1",
@@ -82,6 +89,7 @@
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^5.2.0",
+    "concurrently": "^10.1.0",
     "eslint": "^9.32.0",
     "eslint-config-prettier": "^10.1.1",
     "eslint-plugin-prettier": "^5.2.6",

@@ -24,7 +24,22 @@ export interface ModelFixture {
   billing: unknown;
 }
 
-export const FIXTURES: ModelFixture[] = [fx0, fx1, fx2, fx3, fx4, fx5, fx6, fx7, fx8, fx9, fx10, fx11, fx12, fx13] as unknown as ModelFixture[];
+export const FIXTURES: ModelFixture[] = [
+  fx0,
+  fx1,
+  fx2,
+  fx3,
+  fx4,
+  fx5,
+  fx6,
+  fx7,
+  fx8,
+  fx9,
+  fx10,
+  fx11,
+  fx12,
+  fx13,
+] as unknown as ModelFixture[];
 
 export function fixtureFor(model: string): ModelFixture | undefined {
   const base = model.split(":")[0];

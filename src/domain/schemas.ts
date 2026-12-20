@@ -163,10 +163,24 @@ export const DialogueCueSchema = z.object({
 });
 export type DialogueCue = z.infer<typeof DialogueCueSchema>;
 
-export const TransitionSchema = z.enum(["cut", "continuous", "match_cut", "dissolve", "fade_in", "fade_out", "whip_pan"]);
+export const TransitionSchema = z.enum([
+  "cut",
+  "continuous",
+  "match_cut",
+  "dissolve",
+  "fade_in",
+  "fade_out",
+  "whip_pan",
+]);
 export type Transition = z.infer<typeof TransitionSchema>;
 
-export const GenerationModeSchema = z.enum(["reference", "first_frame", "first_last_frame", "text", "extend"]);
+export const GenerationModeSchema = z.enum([
+  "reference",
+  "first_frame",
+  "first_last_frame",
+  "text",
+  "extend",
+]);
 export type GenerationMode = z.infer<typeof GenerationModeSchema>;
 
 export const ShotSchema = z.object({
@@ -212,12 +226,16 @@ export const StoryboardSchema = z.object({
   target_duration: z.number().positive(),
   music: z.object({
     style: z.string().default(""),
-    cues: z
-      .array(z.object({ at: z.number().min(0), description: z.string() }))
-      .default([]),
+    cues: z.array(z.object({ at: z.number().min(0), description: z.string() })).default([]),
   }),
   post_sfx: z
-    .array(z.object({ at: z.number().min(0), description: z.string(), duration: z.number().positive().default(1.5) }))
+    .array(
+      z.object({
+        at: z.number().min(0),
+        description: z.string(),
+        duration: z.number().positive().default(1.5),
+      }),
+    )
     .default([]),
   shots: z.array(ShotSchema).min(1),
 });

@@ -66,19 +66,39 @@ export async function getPricing(model: string): Promise<PricingInfo> {
   const hit = memo.get(base);
   if (hit) return hit;
   const sql = await db();
-  const [ov] = await sql<{ value: { pricingOverrides?: Record<string, BillingConfig> } }[]>`select value from settings where key = 'studio'`;
+  const [ov] = await sql<
+    { value: { pricingOverrides?: Record<string, BillingConfig> } }[]
+  >`select value from settings where key = 'studio'`;
   const override = ov?.value?.pricingOverrides?.[base];
   let info: PricingInfo | undefined;
   if (override && Array.isArray((override as BillingConfig).current_tiers)) {
-    info = { model: base, billing: override, source: "override", retrievedAt: new Date().toISOString() };
+    info = {
+      model: base,
+      billing: override,
+      source: "override",
+      retrievedAt: new Date().toISOString(),
+    };
   } else {
-    const [row] = await sql<{ value: BillingConfig; updated_at: Date }[]>`select value, updated_at from settings where key = ${`pricing:${base}`}`;
-    if (row) info = { model: base, billing: row.value, source: "refreshed", retrievedAt: row.updated_at.toISOString() };
+    const [row] = await sql<
+      { value: BillingConfig; updated_at: Date }[]
+    >`select value, updated_at from settings where key = ${`pricing:${base}`}`;
+    if (row)
+      info = {
+        model: base,
+        billing: row.value,
+        source: "refreshed",
+        retrievedAt: row.updated_at.toISOString(),
+      };
   }
   if (!info) {
     const fx = fixtureFor(base);
     info = fx?.billing
-      ? { model: base, billing: fx.billing as BillingConfig, source: "snapshot", retrievedAt: fx.retrieved_at }
+      ? {
+          model: base,
+          billing: fx.billing as BillingConfig,
+          source: "snapshot",
+          retrievedAt: fx.retrieved_at,
+        }
       : { model: base, billing: { current_tiers: [] }, source: "unknown", retrievedAt: "" };
   }
   memo.set(base, info);
@@ -97,11 +117,17 @@ function parsePrice(p: Price): number {
   return v;
 }
 
-function tierMatches(tier: Tier, ctx: CostContext, units: Partial<Record<Metric, number>>): boolean {
+function tierMatches(
+  tier: Tier,
+  ctx: CostContext,
+  units: Partial<Record<Metric, number>>,
+): boolean {
   return tier.criteria.every((c) => {
     const title = c.title.toLowerCase();
-    if (title.includes("resolution")) return ctx.resolution === undefined || c.value === ctx.resolution;
-    if (title.includes("variant")) return c.value === (ctx.videoInput ? "video_in" : "non_video_in");
+    if (title.includes("resolution"))
+      return ctx.resolution === undefined || c.value === ctx.resolution;
+    if (title.includes("variant"))
+      return c.value === (ctx.videoInput ? "video_in" : "non_video_in");
     if (c.type === "range" && Array.isArray(c.value)) {
       const n = units.token_input_count ?? 0;
       const [lo, hi] = c.value;
@@ -111,13 +137,22 @@ function tierMatches(tier: Tier, ctx: CostContext, units: Partial<Record<Metric,
   });
 }
 
-export function priceUnits(info: PricingInfo, units: Partial<Record<Metric, number>>, ctx: CostContext = {}): CostEstimate {
+export function priceUnits(
+  info: PricingInfo,
+  units: Partial<Record<Metric, number>>,
+  ctx: CostContext = {},
+): CostEstimate {
   const lines: CostEstimate["lines"] = [];
   const tiers = info.billing.current_tiers ?? [];
   let unknown = false;
   if (info.billing.time_based && units.predict_time_seconds !== undefined) {
     const unit = info.billing.time_based.price_per_second;
-    lines.push({ metric: "predict_time_seconds", units: units.predict_time_seconds, unitPrice: unit, usd: unit * units.predict_time_seconds });
+    lines.push({
+      metric: "predict_time_seconds",
+      units: units.predict_time_seconds,
+      unitPrice: unit,
+      usd: unit * units.predict_time_seconds,
+    });
   }
   for (const [metric, n] of Object.entries(units) as [Metric, number][]) {
     if (metric === "predict_time_seconds" || !n) continue;
@@ -144,7 +179,11 @@ export function priceUnits(info: PricingInfo, units: Partial<Record<Metric, numb
   };
 }
 
-export async function estimate(model: string, units: Partial<Record<Metric, number>>, ctx: CostContext = {}): Promise<CostEstimate> {
+export async function estimate(
+  model: string,
+  units: Partial<Record<Metric, number>>,
+  ctx: CostContext = {},
+): Promise<CostEstimate> {
   return priceUnits(await getPricing(model), units, ctx);
 }
 
@@ -156,7 +195,13 @@ export async function refreshPricing(model: string): Promise<PricingInfo> {
   const i = html.indexOf('"billingConfig":');
   if (i < 0) throw new Error(`No billing information found for ${base}`);
   const start = html.indexOf("{", i);
-  if (html.slice(i + 16, start).trim().startsWith("null")) throw new Error(`${base} is billed by hardware time`);
+  if (
+    html
+      .slice(i + 16, start)
+      .trim()
+      .startsWith("null")
+  )
+    throw new Error(`${base} is billed by hardware time`);
   let depth = 0;
   let j = start;
   for (; j < html.length; j++) {

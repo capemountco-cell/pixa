@@ -19,14 +19,32 @@ export interface Cue {
   texts: Record<string, string>;
 }
 
-export const XFADE_SECONDS: Record<string, number> = { dissolve: 0.5, whip_pan: 0.25, match_cut: 0, fade_in: 0, fade_out: 0, cut: 0, continuous: 0 };
+export const XFADE_SECONDS: Record<string, number> = {
+  dissolve: 0.5,
+  whip_pan: 0.25,
+  match_cut: 0,
+  fade_in: 0,
+  fade_out: 0,
+  cut: 0,
+  continuous: 0,
+};
 
 /** Lay the edit out on a timeline, accounting for cross-fade overlaps. */
-export function layoutTimeline(items: Omit<TimelineClip, "start" | "xfade">[]): { clips: TimelineClip[]; total: number } {
+export function layoutTimeline(items: Omit<TimelineClip, "start" | "xfade">[]): {
+  clips: TimelineClip[];
+  total: number;
+} {
   const clips: TimelineClip[] = [];
   let t = 0;
   items.forEach((it, i) => {
-    const x = i === 0 ? 0 : Math.min(XFADE_SECONDS[it.transitionIn] ?? 0, it.duration / 3, (clips[i - 1]?.duration ?? 1) / 3);
+    const x =
+      i === 0
+        ? 0
+        : Math.min(
+            XFADE_SECONDS[it.transitionIn] ?? 0,
+            it.duration / 3,
+            (clips[i - 1]?.duration ?? 1) / 3,
+          );
     const start = Math.max(0, t - x);
     clips.push({ ...it, start, xfade: x });
     t = start + it.duration;
@@ -44,7 +62,13 @@ export function cuesFromTimeline(clips: TimelineClip[], language: string): Cue[]
       const s = Math.max(d.start, winStart);
       const e = Math.min(d.end, winEnd);
       if (e - s < 0.3) continue; // trimmed out of the edit
-      cues.push({ index: cues.length, start: round(c.start + (s - winStart)), end: round(c.start + (e - winStart)), speaker: d.speaker, texts: { [language]: d.text } });
+      cues.push({
+        index: cues.length,
+        start: round(c.start + (s - winStart)),
+        end: round(c.start + (e - winStart)),
+        speaker: d.speaker,
+        texts: { [language]: d.text },
+      });
     }
   }
   // Never overlap on screen.
@@ -56,7 +80,13 @@ export function cuesFromTimeline(clips: TimelineClip[], language: string): Cue[]
 }
 
 function tokens(s: string): Set<string> {
-  return new Set(s.toLowerCase().replace(/[^\p{L}\p{N}\s']/gu, " ").split(/\s+/).filter((w) => w.length > 1));
+  return new Set(
+    s
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}\s']/gu, " ")
+      .split(/\s+/)
+      .filter((w) => w.length > 1),
+  );
 }
 
 export function similarity(a: string, b: string): number {
@@ -72,7 +102,12 @@ export function similarity(a: string, b: string): number {
  * Snap cues to the speech actually heard in the final mix (from a transcription of
  * the dialogue stem). Only moves a cue when the transcript clearly matches it.
  */
-export function alignCues(cues: Cue[], segments: { start: number; end: number; text: string }[], language: string, window = 1.5): { cues: Cue[]; aligned: number } {
+export function alignCues(
+  cues: Cue[],
+  segments: { start: number; end: number; text: string }[],
+  language: string,
+  window = 1.5,
+): { cues: Cue[]; aligned: number } {
   let aligned = 0;
   const out = cues.map((c) => ({ ...c, texts: { ...c.texts } }));
   for (const c of out) {
@@ -146,8 +181,14 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
   const esc = (t: string) => t.replace(/\n/g, "\\N").replace(/[{}]/g, "");
   const lines: string[] = [];
   for (const c of cues) {
-    if (primary && c.texts[primary]) lines.push(`Dialogue: 0,${assTime(c.start)},${assTime(c.end)},Primary,,0,0,0,,${esc(wrap(c.texts[primary]))}`);
-    if (secondary && c.texts[secondary]) lines.push(`Dialogue: 0,${assTime(c.start)},${assTime(c.end)},Secondary,,0,0,0,,${esc(wrap(c.texts[secondary]))}`);
+    if (primary && c.texts[primary])
+      lines.push(
+        `Dialogue: 0,${assTime(c.start)},${assTime(c.end)},Primary,,0,0,0,,${esc(wrap(c.texts[primary]))}`,
+      );
+    if (secondary && c.texts[secondary])
+      lines.push(
+        `Dialogue: 0,${assTime(c.start)},${assTime(c.end)},Secondary,,0,0,0,,${esc(wrap(c.texts[secondary]))}`,
+      );
   }
   return header + lines.join("\n") + "\n";
 }
@@ -169,7 +210,20 @@ export function wrap(text: string, max = 38): string {
   return `${words.slice(0, best).join(" ")}\n${words.slice(best).join(" ")}`;
 }
 
-const ISO3: Record<string, string> = { en: "eng", it: "ita", es: "spa", fr: "fra", de: "deu", pt: "por", ja: "jpn", zh: "zho", ko: "kor", ru: "rus", ar: "ara", nl: "nld" };
+const ISO3: Record<string, string> = {
+  en: "eng",
+  it: "ita",
+  es: "spa",
+  fr: "fra",
+  de: "deu",
+  pt: "por",
+  ja: "jpn",
+  zh: "zho",
+  ko: "kor",
+  ru: "rus",
+  ar: "ara",
+  nl: "nld",
+};
 export function iso639_2(code: string): string {
   return ISO3[code] ?? "und";
 }

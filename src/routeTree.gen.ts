@@ -10,33 +10,388 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AssetsRouteImport } from './routes/assets'
+import { Route as CharactersRouteImport } from './routes/characters'
+import { Route as CreateRouteImport } from './routes/create'
+import { Route as LocationsRouteImport } from './routes/locations'
+import { Route as QueueRouteImport } from './routes/queue'
+import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as StoryboardsRouteImport } from './routes/storyboards'
+import { Route as ApiAssetsRouteImport } from './routes/api/assets'
+import { Route as ApiEstimateRouteImport } from './routes/api/estimate'
+import { Route as ApiQueueRouteImport } from './routes/api/queue'
+import { Route as ApiStatusRouteImport } from './routes/api/status'
+import { Route as ApiUniverseRouteImport } from './routes/api/universe'
+import { Route as ApiUploadsRouteImport } from './routes/api/uploads'
+import { Route as ApiUsageRouteImport } from './routes/api/usage'
+import { Route as MoviesIdRouteImport } from './routes/movies/$id'
+import { Route as ApiCharactersIndexRouteImport } from './routes/api/characters/index'
+import { Route as ApiCharactersIdRouteImport } from './routes/api/characters/$id'
+import { Route as ApiLocationsIndexRouteImport } from './routes/api/locations/index'
+import { Route as ApiLocationsIdRouteImport } from './routes/api/locations/$id'
+import { Route as ApiMediaIdRouteImport } from './routes/api/media/$id'
+import { Route as ApiModelsSplatRouteImport } from './routes/api/models/$'
+import { Route as ApiMoviesIndexRouteImport } from './routes/api/movies/index'
+import { Route as ApiSettingsIndexRouteImport } from './routes/api/settings/index'
+import { Route as ApiSettingsRefreshRouteImport } from './routes/api/settings/refresh'
+import { Route as ApiWebhooksReplicateRouteImport } from './routes/api/webhooks/replicate'
+import { Route as ApiMoviesIdIndexRouteImport } from './routes/api/movies/$id/index'
+import { Route as ApiMoviesIdShotsShotIdRouteImport } from './routes/api/movies/$id/shots/$shotId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AssetsRoute = AssetsRouteImport.update({
+  id: '/assets',
+  path: '/assets',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CharactersRoute = CharactersRouteImport.update({
+  id: '/characters',
+  path: '/characters',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CreateRoute = CreateRouteImport.update({
+  id: '/create',
+  path: '/create',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LocationsRoute = LocationsRouteImport.update({
+  id: '/locations',
+  path: '/locations',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const QueueRoute = QueueRouteImport.update({
+  id: '/queue',
+  path: '/queue',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsRoute = SettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StoryboardsRoute = StoryboardsRouteImport.update({
+  id: '/storyboards',
+  path: '/storyboards',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAssetsRoute = ApiAssetsRouteImport.update({
+  id: '/api/assets',
+  path: '/api/assets',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiEstimateRoute = ApiEstimateRouteImport.update({
+  id: '/api/estimate',
+  path: '/api/estimate',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiQueueRoute = ApiQueueRouteImport.update({
+  id: '/api/queue',
+  path: '/api/queue',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiStatusRoute = ApiStatusRouteImport.update({
+  id: '/api/status',
+  path: '/api/status',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiUniverseRoute = ApiUniverseRouteImport.update({
+  id: '/api/universe',
+  path: '/api/universe',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiUploadsRoute = ApiUploadsRouteImport.update({
+  id: '/api/uploads',
+  path: '/api/uploads',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiUsageRoute = ApiUsageRouteImport.update({
+  id: '/api/usage',
+  path: '/api/usage',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MoviesIdRoute = MoviesIdRouteImport.update({
+  id: '/movies/$id',
+  path: '/movies/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiCharactersIndexRoute = ApiCharactersIndexRouteImport.update({
+  id: '/api/characters/',
+  path: '/api/characters/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiCharactersIdRoute = ApiCharactersIdRouteImport.update({
+  id: '/api/characters/$id',
+  path: '/api/characters/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiLocationsIndexRoute = ApiLocationsIndexRouteImport.update({
+  id: '/api/locations/',
+  path: '/api/locations/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiLocationsIdRoute = ApiLocationsIdRouteImport.update({
+  id: '/api/locations/$id',
+  path: '/api/locations/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMediaIdRoute = ApiMediaIdRouteImport.update({
+  id: '/api/media/$id',
+  path: '/api/media/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiModelsSplatRoute = ApiModelsSplatRouteImport.update({
+  id: '/api/models/$',
+  path: '/api/models/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMoviesIndexRoute = ApiMoviesIndexRouteImport.update({
+  id: '/api/movies/',
+  path: '/api/movies/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSettingsIndexRoute = ApiSettingsIndexRouteImport.update({
+  id: '/api/settings/',
+  path: '/api/settings/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSettingsRefreshRoute = ApiSettingsRefreshRouteImport.update({
+  id: '/api/settings/refresh',
+  path: '/api/settings/refresh',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiWebhooksReplicateRoute = ApiWebhooksReplicateRouteImport.update({
+  id: '/api/webhooks/replicate',
+  path: '/api/webhooks/replicate',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMoviesIdIndexRoute = ApiMoviesIdIndexRouteImport.update({
+  id: '/api/movies/$id/',
+  path: '/api/movies/$id/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMoviesIdShotsShotIdRoute = ApiMoviesIdShotsShotIdRouteImport.update({
+  id: '/api/movies/$id/shots/$shotId',
+  path: '/api/movies/$id/shots/$shotId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/assets': typeof AssetsRoute
+  '/characters': typeof CharactersRoute
+  '/create': typeof CreateRoute
+  '/locations': typeof LocationsRoute
+  '/queue': typeof QueueRoute
+  '/settings': typeof SettingsRoute
+  '/storyboards': typeof StoryboardsRoute
+  '/api/assets': typeof ApiAssetsRoute
+  '/api/estimate': typeof ApiEstimateRoute
+  '/api/queue': typeof ApiQueueRoute
+  '/api/status': typeof ApiStatusRoute
+  '/api/universe': typeof ApiUniverseRoute
+  '/api/uploads': typeof ApiUploadsRoute
+  '/api/usage': typeof ApiUsageRoute
+  '/movies/$id': typeof MoviesIdRoute
+  '/api/characters/$id': typeof ApiCharactersIdRoute
+  '/api/locations/$id': typeof ApiLocationsIdRoute
+  '/api/media/$id': typeof ApiMediaIdRoute
+  '/api/models/$': typeof ApiModelsSplatRoute
+  '/api/settings/refresh': typeof ApiSettingsRefreshRoute
+  '/api/webhooks/replicate': typeof ApiWebhooksReplicateRoute
+  '/api/characters/': typeof ApiCharactersIndexRoute
+  '/api/locations/': typeof ApiLocationsIndexRoute
+  '/api/movies/': typeof ApiMoviesIndexRoute
+  '/api/settings/': typeof ApiSettingsIndexRoute
+  '/api/movies/$id/': typeof ApiMoviesIdIndexRoute
+  '/api/movies/$id/shots/$shotId': typeof ApiMoviesIdShotsShotIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/assets': typeof AssetsRoute
+  '/characters': typeof CharactersRoute
+  '/create': typeof CreateRoute
+  '/locations': typeof LocationsRoute
+  '/queue': typeof QueueRoute
+  '/settings': typeof SettingsRoute
+  '/storyboards': typeof StoryboardsRoute
+  '/api/assets': typeof ApiAssetsRoute
+  '/api/estimate': typeof ApiEstimateRoute
+  '/api/queue': typeof ApiQueueRoute
+  '/api/status': typeof ApiStatusRoute
+  '/api/universe': typeof ApiUniverseRoute
+  '/api/uploads': typeof ApiUploadsRoute
+  '/api/usage': typeof ApiUsageRoute
+  '/movies/$id': typeof MoviesIdRoute
+  '/api/characters/$id': typeof ApiCharactersIdRoute
+  '/api/locations/$id': typeof ApiLocationsIdRoute
+  '/api/media/$id': typeof ApiMediaIdRoute
+  '/api/models/$': typeof ApiModelsSplatRoute
+  '/api/settings/refresh': typeof ApiSettingsRefreshRoute
+  '/api/webhooks/replicate': typeof ApiWebhooksReplicateRoute
+  '/api/characters': typeof ApiCharactersIndexRoute
+  '/api/locations': typeof ApiLocationsIndexRoute
+  '/api/movies': typeof ApiMoviesIndexRoute
+  '/api/settings': typeof ApiSettingsIndexRoute
+  '/api/movies/$id': typeof ApiMoviesIdIndexRoute
+  '/api/movies/$id/shots/$shotId': typeof ApiMoviesIdShotsShotIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/assets': typeof AssetsRoute
+  '/characters': typeof CharactersRoute
+  '/create': typeof CreateRoute
+  '/locations': typeof LocationsRoute
+  '/queue': typeof QueueRoute
+  '/settings': typeof SettingsRoute
+  '/storyboards': typeof StoryboardsRoute
+  '/api/assets': typeof ApiAssetsRoute
+  '/api/estimate': typeof ApiEstimateRoute
+  '/api/queue': typeof ApiQueueRoute
+  '/api/status': typeof ApiStatusRoute
+  '/api/universe': typeof ApiUniverseRoute
+  '/api/uploads': typeof ApiUploadsRoute
+  '/api/usage': typeof ApiUsageRoute
+  '/movies/$id': typeof MoviesIdRoute
+  '/api/characters/$id': typeof ApiCharactersIdRoute
+  '/api/locations/$id': typeof ApiLocationsIdRoute
+  '/api/media/$id': typeof ApiMediaIdRoute
+  '/api/models/$': typeof ApiModelsSplatRoute
+  '/api/settings/refresh': typeof ApiSettingsRefreshRoute
+  '/api/webhooks/replicate': typeof ApiWebhooksReplicateRoute
+  '/api/characters/': typeof ApiCharactersIndexRoute
+  '/api/locations/': typeof ApiLocationsIndexRoute
+  '/api/movies/': typeof ApiMoviesIndexRoute
+  '/api/settings/': typeof ApiSettingsIndexRoute
+  '/api/movies/$id/': typeof ApiMoviesIdIndexRoute
+  '/api/movies/$id/shots/$shotId': typeof ApiMoviesIdShotsShotIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/assets'
+    | '/characters'
+    | '/create'
+    | '/locations'
+    | '/queue'
+    | '/settings'
+    | '/storyboards'
+    | '/api/assets'
+    | '/api/estimate'
+    | '/api/queue'
+    | '/api/status'
+    | '/api/universe'
+    | '/api/uploads'
+    | '/api/usage'
+    | '/movies/$id'
+    | '/api/characters/$id'
+    | '/api/locations/$id'
+    | '/api/media/$id'
+    | '/api/models/$'
+    | '/api/settings/refresh'
+    | '/api/webhooks/replicate'
+    | '/api/characters/'
+    | '/api/locations/'
+    | '/api/movies/'
+    | '/api/settings/'
+    | '/api/movies/$id/'
+    | '/api/movies/$id/shots/$shotId'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/assets'
+    | '/characters'
+    | '/create'
+    | '/locations'
+    | '/queue'
+    | '/settings'
+    | '/storyboards'
+    | '/api/assets'
+    | '/api/estimate'
+    | '/api/queue'
+    | '/api/status'
+    | '/api/universe'
+    | '/api/uploads'
+    | '/api/usage'
+    | '/movies/$id'
+    | '/api/characters/$id'
+    | '/api/locations/$id'
+    | '/api/media/$id'
+    | '/api/models/$'
+    | '/api/settings/refresh'
+    | '/api/webhooks/replicate'
+    | '/api/characters'
+    | '/api/locations'
+    | '/api/movies'
+    | '/api/settings'
+    | '/api/movies/$id'
+    | '/api/movies/$id/shots/$shotId'
+  id:
+    | '__root__'
+    | '/'
+    | '/assets'
+    | '/characters'
+    | '/create'
+    | '/locations'
+    | '/queue'
+    | '/settings'
+    | '/storyboards'
+    | '/api/assets'
+    | '/api/estimate'
+    | '/api/queue'
+    | '/api/status'
+    | '/api/universe'
+    | '/api/uploads'
+    | '/api/usage'
+    | '/movies/$id'
+    | '/api/characters/$id'
+    | '/api/locations/$id'
+    | '/api/media/$id'
+    | '/api/models/$'
+    | '/api/settings/refresh'
+    | '/api/webhooks/replicate'
+    | '/api/characters/'
+    | '/api/locations/'
+    | '/api/movies/'
+    | '/api/settings/'
+    | '/api/movies/$id/'
+    | '/api/movies/$id/shots/$shotId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AssetsRoute: typeof AssetsRoute
+  CharactersRoute: typeof CharactersRoute
+  CreateRoute: typeof CreateRoute
+  LocationsRoute: typeof LocationsRoute
+  QueueRoute: typeof QueueRoute
+  SettingsRoute: typeof SettingsRoute
+  StoryboardsRoute: typeof StoryboardsRoute
+  ApiAssetsRoute: typeof ApiAssetsRoute
+  ApiEstimateRoute: typeof ApiEstimateRoute
+  ApiQueueRoute: typeof ApiQueueRoute
+  ApiStatusRoute: typeof ApiStatusRoute
+  ApiUniverseRoute: typeof ApiUniverseRoute
+  ApiUploadsRoute: typeof ApiUploadsRoute
+  ApiUsageRoute: typeof ApiUsageRoute
+  MoviesIdRoute: typeof MoviesIdRoute
+  ApiCharactersIdRoute: typeof ApiCharactersIdRoute
+  ApiLocationsIdRoute: typeof ApiLocationsIdRoute
+  ApiMediaIdRoute: typeof ApiMediaIdRoute
+  ApiModelsSplatRoute: typeof ApiModelsSplatRoute
+  ApiSettingsRefreshRoute: typeof ApiSettingsRefreshRoute
+  ApiWebhooksReplicateRoute: typeof ApiWebhooksReplicateRoute
+  ApiCharactersIndexRoute: typeof ApiCharactersIndexRoute
+  ApiLocationsIndexRoute: typeof ApiLocationsIndexRoute
+  ApiMoviesIndexRoute: typeof ApiMoviesIndexRoute
+  ApiSettingsIndexRoute: typeof ApiSettingsIndexRoute
+  ApiMoviesIdIndexRoute: typeof ApiMoviesIdIndexRoute
+  ApiMoviesIdShotsShotIdRoute: typeof ApiMoviesIdShotsShotIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +403,227 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/assets': {
+      id: '/assets'
+      path: '/assets'
+      fullPath: '/assets'
+      preLoaderRoute: typeof AssetsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/characters': {
+      id: '/characters'
+      path: '/characters'
+      fullPath: '/characters'
+      preLoaderRoute: typeof CharactersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/create': {
+      id: '/create'
+      path: '/create'
+      fullPath: '/create'
+      preLoaderRoute: typeof CreateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/locations': {
+      id: '/locations'
+      path: '/locations'
+      fullPath: '/locations'
+      preLoaderRoute: typeof LocationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/queue': {
+      id: '/queue'
+      path: '/queue'
+      fullPath: '/queue'
+      preLoaderRoute: typeof QueueRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings': {
+      id: '/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/storyboards': {
+      id: '/storyboards'
+      path: '/storyboards'
+      fullPath: '/storyboards'
+      preLoaderRoute: typeof StoryboardsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/assets': {
+      id: '/api/assets'
+      path: '/api/assets'
+      fullPath: '/api/assets'
+      preLoaderRoute: typeof ApiAssetsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/estimate': {
+      id: '/api/estimate'
+      path: '/api/estimate'
+      fullPath: '/api/estimate'
+      preLoaderRoute: typeof ApiEstimateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/queue': {
+      id: '/api/queue'
+      path: '/api/queue'
+      fullPath: '/api/queue'
+      preLoaderRoute: typeof ApiQueueRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/status': {
+      id: '/api/status'
+      path: '/api/status'
+      fullPath: '/api/status'
+      preLoaderRoute: typeof ApiStatusRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/universe': {
+      id: '/api/universe'
+      path: '/api/universe'
+      fullPath: '/api/universe'
+      preLoaderRoute: typeof ApiUniverseRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/uploads': {
+      id: '/api/uploads'
+      path: '/api/uploads'
+      fullPath: '/api/uploads'
+      preLoaderRoute: typeof ApiUploadsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/usage': {
+      id: '/api/usage'
+      path: '/api/usage'
+      fullPath: '/api/usage'
+      preLoaderRoute: typeof ApiUsageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/movies/$id': {
+      id: '/movies/$id'
+      path: '/movies/$id'
+      fullPath: '/movies/$id'
+      preLoaderRoute: typeof MoviesIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/characters/': {
+      id: '/api/characters/'
+      path: '/api/characters'
+      fullPath: '/api/characters/'
+      preLoaderRoute: typeof ApiCharactersIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/characters/$id': {
+      id: '/api/characters/$id'
+      path: '/api/characters/$id'
+      fullPath: '/api/characters/$id'
+      preLoaderRoute: typeof ApiCharactersIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/locations/': {
+      id: '/api/locations/'
+      path: '/api/locations'
+      fullPath: '/api/locations/'
+      preLoaderRoute: typeof ApiLocationsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/locations/$id': {
+      id: '/api/locations/$id'
+      path: '/api/locations/$id'
+      fullPath: '/api/locations/$id'
+      preLoaderRoute: typeof ApiLocationsIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/media/$id': {
+      id: '/api/media/$id'
+      path: '/api/media/$id'
+      fullPath: '/api/media/$id'
+      preLoaderRoute: typeof ApiMediaIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/models/$': {
+      id: '/api/models/$'
+      path: '/api/models/$'
+      fullPath: '/api/models/$'
+      preLoaderRoute: typeof ApiModelsSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/movies/': {
+      id: '/api/movies/'
+      path: '/api/movies'
+      fullPath: '/api/movies/'
+      preLoaderRoute: typeof ApiMoviesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/settings/': {
+      id: '/api/settings/'
+      path: '/api/settings'
+      fullPath: '/api/settings/'
+      preLoaderRoute: typeof ApiSettingsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/settings/refresh': {
+      id: '/api/settings/refresh'
+      path: '/api/settings/refresh'
+      fullPath: '/api/settings/refresh'
+      preLoaderRoute: typeof ApiSettingsRefreshRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/webhooks/replicate': {
+      id: '/api/webhooks/replicate'
+      path: '/api/webhooks/replicate'
+      fullPath: '/api/webhooks/replicate'
+      preLoaderRoute: typeof ApiWebhooksReplicateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/movies/$id/': {
+      id: '/api/movies/$id/'
+      path: '/api/movies/$id'
+      fullPath: '/api/movies/$id/'
+      preLoaderRoute: typeof ApiMoviesIdIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/movies/$id/shots/$shotId': {
+      id: '/api/movies/$id/shots/$shotId'
+      path: '/api/movies/$id/shots/$shotId'
+      fullPath: '/api/movies/$id/shots/$shotId'
+      preLoaderRoute: typeof ApiMoviesIdShotsShotIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AssetsRoute: AssetsRoute,
+  CharactersRoute: CharactersRoute,
+  CreateRoute: CreateRoute,
+  LocationsRoute: LocationsRoute,
+  QueueRoute: QueueRoute,
+  SettingsRoute: SettingsRoute,
+  StoryboardsRoute: StoryboardsRoute,
+  ApiAssetsRoute: ApiAssetsRoute,
+  ApiEstimateRoute: ApiEstimateRoute,
+  ApiQueueRoute: ApiQueueRoute,
+  ApiStatusRoute: ApiStatusRoute,
+  ApiUniverseRoute: ApiUniverseRoute,
+  ApiUploadsRoute: ApiUploadsRoute,
+  ApiUsageRoute: ApiUsageRoute,
+  MoviesIdRoute: MoviesIdRoute,
+  ApiCharactersIdRoute: ApiCharactersIdRoute,
+  ApiLocationsIdRoute: ApiLocationsIdRoute,
+  ApiMediaIdRoute: ApiMediaIdRoute,
+  ApiModelsSplatRoute: ApiModelsSplatRoute,
+  ApiSettingsRefreshRoute: ApiSettingsRefreshRoute,
+  ApiWebhooksReplicateRoute: ApiWebhooksReplicateRoute,
+  ApiCharactersIndexRoute: ApiCharactersIndexRoute,
+  ApiLocationsIndexRoute: ApiLocationsIndexRoute,
+  ApiMoviesIndexRoute: ApiMoviesIndexRoute,
+  ApiSettingsIndexRoute: ApiSettingsIndexRoute,
+  ApiMoviesIdIndexRoute: ApiMoviesIdIndexRoute,
+  ApiMoviesIdShotsShotIdRoute: ApiMoviesIdShotsShotIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

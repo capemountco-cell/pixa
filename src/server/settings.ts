@@ -23,9 +23,17 @@ export async function saveSettings(patch: unknown): Promise<StudioSettings> {
 
 function mergeDeep(a: unknown, b: unknown): unknown {
   if (b === undefined) return a;
-  if (a && b && typeof a === "object" && typeof b === "object" && !Array.isArray(a) && !Array.isArray(b)) {
+  if (
+    a &&
+    b &&
+    typeof a === "object" &&
+    typeof b === "object" &&
+    !Array.isArray(a) &&
+    !Array.isArray(b)
+  ) {
     const out: Record<string, unknown> = { ...(a as Record<string, unknown>) };
-    for (const [k, v] of Object.entries(b as Record<string, unknown>)) out[k] = mergeDeep(out[k], v);
+    for (const [k, v] of Object.entries(b as Record<string, unknown>))
+      out[k] = mergeDeep(out[k], v);
     return out;
   }
   return b;

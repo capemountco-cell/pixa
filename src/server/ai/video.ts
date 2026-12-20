@@ -55,7 +55,8 @@ export function videoCapabilities(schema: InputSchema): VideoCapabilities {
     minDuration: Math.max(2, dur?.minimum ?? 2),
     maxDuration: dur?.maximum ?? 10,
     fps: (p["fps"]?.enum as number[] | undefined) ?? [],
-    adaptiveForFrames: ar.includes("adaptive") && /adaptive/i.test(p["aspect_ratio"]?.description ?? ""),
+    adaptiveForFrames:
+      ar.includes("adaptive") && /adaptive/i.test(p["aspect_ratio"]?.description ?? ""),
   };
 }
 
@@ -104,7 +105,9 @@ const QUALITY_RES: Record<Quality, string[]> = {
 };
 
 export function pickResolution(caps: VideoCapabilities, quality: Quality): string {
-  return QUALITY_RES[quality].find((r) => caps.resolutions.includes(r)) ?? caps.resolutions[0] ?? "720p";
+  return (
+    QUALITY_RES[quality].find((r) => caps.resolutions.includes(r)) ?? caps.resolutions[0] ?? "720p"
+  );
 }
 
 export function clampDuration(caps: VideoCapabilities, seconds: number): number {
@@ -112,9 +115,17 @@ export function clampDuration(caps: VideoCapabilities, seconds: number): number 
 }
 
 /** Decide which generation mode to use given what the model supports. */
-export function resolveMode(requested: GenerationMode, caps: VideoCapabilities, has: { firstFrame: boolean; extendFrom: boolean }): GenerationMode {
+export function resolveMode(
+  requested: GenerationMode,
+  caps: VideoCapabilities,
+  has: { firstFrame: boolean; extendFrom: boolean },
+): GenerationMode {
   if (requested === "extend" && caps.referenceVideos && has.extendFrom) return "extend";
-  if ((requested === "first_frame" || requested === "first_last_frame" || requested === "extend") && caps.firstFrame && has.firstFrame) {
+  if (
+    (requested === "first_frame" || requested === "first_last_frame" || requested === "extend") &&
+    caps.firstFrame &&
+    has.firstFrame
+  ) {
     return requested === "first_last_frame" && caps.lastFrame ? "first_last_frame" : "first_frame";
   }
   if (caps.referenceImages) return "reference";
@@ -122,7 +133,12 @@ export function resolveMode(requested: GenerationMode, caps: VideoCapabilities, 
   return "text";
 }
 
-function describeDialogue(shot: Shot, nameOf: (code: string) => string, voiceLabel: (code: string) => string | undefined, lipsyncLabel?: string): string {
+function describeDialogue(
+  shot: Shot,
+  nameOf: (code: string) => string,
+  voiceLabel: (code: string) => string | undefined,
+  lipsyncLabel?: string,
+): string {
   if (!shot.dialogue.length) return "No dialogue in this shot; characters do not speak.";
   const lines = shot.dialogue.map((d) => {
     const voice = voiceLabel(d.speaker);
@@ -137,11 +153,16 @@ function describeDialogue(shot: Shot, nameOf: (code: string) => string, voiceLab
 export async function buildRenderPlan(req: RenderPlanInput): Promise<RenderPlan> {
   const caps = videoCapabilities(req.schema);
   const warnings: string[] = [];
-  const mode = resolveMode(req.mode, caps, { firstFrame: !!req.firstFrame, extendFrom: !!req.extendFrom });
-  if (mode !== req.mode) warnings.push(`Mode ${req.mode} → ${mode} (model capabilities / available frames)`);
+  const mode = resolveMode(req.mode, caps, {
+    firstFrame: !!req.firstFrame,
+    extendFrom: !!req.extendFrom,
+  });
+  if (mode !== req.mode)
+    warnings.push(`Mode ${req.mode} → ${mode} (model capabilities / available frames)`);
   const resolution = pickResolution(caps, req.quality);
   const duration = clampDuration(caps, req.shot.generation_duration);
-  if (duration !== req.shot.generation_duration) warnings.push(`Duration ${req.shot.generation_duration}s clamped to ${duration}s`);
+  if (duration !== req.shot.generation_duration)
+    warnings.push(`Duration ${req.shot.generation_duration}s clamped to ${duration}s`);
 
   const labels: RenderPlan["labels"] = [];
   const input: Record<string, unknown> = {};
@@ -153,17 +174,34 @@ export async function buildRenderPlan(req: RenderPlanInput): Promise<RenderPlan>
   if (mode === "reference") {
     // Priority: characters in shot (front, three-quarter, full body), location, props, style.
     const order: Record<string, number> = { character: 0, location: 1, prop: 2, style: 3 };
-    const viewRank: Record<string, number> = { front: 0, three_quarter: 1, full_body: 2, side: 3, expressions: 4, source: 5 };
+    const viewRank: Record<string, number> = {
+      front: 0,
+      three_quarter: 1,
+      full_body: 2,
+      side: 3,
+      expressions: 4,
+      source: 5,
+    };
     const sorted = [...req.refs].sort(
-      (a, b) => (order[a.kind] ?? 9) - (order[b.kind] ?? 9) || (viewRank[a.view] ?? 9) - (viewRank[b.view] ?? 9),
+      (a, b) =>
+        (order[a.kind] ?? 9) - (order[b.kind] ?? 9) ||
+        (viewRank[a.view] ?? 9) - (viewRank[b.view] ?? 9),
     );
     // Make sure every character gets at least one image before any gets a second.
     const firstPass = sorted.filter((r, i) => sorted.findIndex((x) => x.code === r.code) === i);
     const rest = sorted.filter((r) => !firstPass.includes(r));
     const chosen = [...firstPass, ...rest].slice(0, caps.maxReferenceImages);
-    if (chosen.length < req.refs.length) warnings.push(`Using ${chosen.length}/${req.refs.length} reference images (model limit ${caps.maxReferenceImages})`);
+    if (chosen.length < req.refs.length)
+      warnings.push(
+        `Using ${chosen.length}/${req.refs.length} reference images (model limit ${caps.maxReferenceImages})`,
+      );
     // Keep chosen order stable by kind for readable labels.
-    chosen.sort((a, b) => (order[a.kind] ?? 9) - (order[b.kind] ?? 9) || a.code.localeCompare(b.code) || (viewRank[a.view] ?? 9) - (viewRank[b.view] ?? 9));
+    chosen.sort(
+      (a, b) =>
+        (order[a.kind] ?? 9) - (order[b.kind] ?? 9) ||
+        a.code.localeCompare(b.code) ||
+        (viewRank[a.view] ?? 9) - (viewRank[b.view] ?? 9),
+    );
     const urls: string[] = [];
     for (const r of chosen) {
       urls.push(await providerUrl(r.asset));
@@ -179,7 +217,9 @@ export async function buildRenderPlan(req: RenderPlanInput): Promise<RenderPlan>
       const pushAudio = async (asset: AssetRow, code: string, view: string) => {
         const d = asset.duration_s ?? 0;
         if (audios.length >= caps.maxReferenceAudios || total + d > caps.maxReferenceAudioSeconds) {
-          warnings.push(`Skipped reference audio for ${code} (limit ${caps.maxReferenceAudios} files / ${caps.maxReferenceAudioSeconds}s)`);
+          warnings.push(
+            `Skipped reference audio for ${code} (limit ${caps.maxReferenceAudios} files / ${caps.maxReferenceAudioSeconds}s)`,
+          );
           return undefined;
         }
         audios.push(await providerUrl(asset));
@@ -200,14 +240,29 @@ export async function buildRenderPlan(req: RenderPlanInput): Promise<RenderPlan>
     }
   } else if (mode === "first_frame" || mode === "first_last_frame") {
     input["image"] = await providerUrl(req.firstFrame!);
-    labels.push({ label: "image", code: "FIRST_FRAME", view: "first_frame", assetId: req.firstFrame!.id });
+    labels.push({
+      label: "image",
+      code: "FIRST_FRAME",
+      view: "first_frame",
+      assetId: req.firstFrame!.id,
+    });
     if (mode === "first_last_frame" && req.lastFrame) {
       input["last_frame_image"] = await providerUrl(req.lastFrame);
-      labels.push({ label: "last_frame_image", code: "LAST_FRAME", view: "last_frame", assetId: req.lastFrame.id });
+      labels.push({
+        label: "last_frame_image",
+        code: "LAST_FRAME",
+        view: "last_frame",
+        assetId: req.lastFrame.id,
+      });
     }
   } else if (mode === "extend") {
     input["reference_videos"] = [await providerUrl(req.extendFrom!)];
-    labels.push({ label: "[Video1]", code: "PREVIOUS_CLIP", view: "continuation", assetId: req.extendFrom!.id });
+    labels.push({
+      label: "[Video1]",
+      code: "PREVIOUS_CLIP",
+      view: "continuation",
+      assetId: req.extendFrom!.id,
+    });
     videoInput = true;
   }
 
@@ -221,13 +276,25 @@ export async function buildRenderPlan(req: RenderPlanInput): Promise<RenderPlan>
   const legend: string[] = [];
   for (const [code, ls] of imageLabelsByCode) {
     const ref = req.refs.find((r) => r.code === code)!;
-    const views = labels.filter((l) => l.code === code && l.label.startsWith("[Image")).map((l) => l.view.replace(/_/g, " "));
-    legend.push(`${ls.join(" ")}: ${ref.kind} ${ref.name} — ${views.join(", ")} reference. Match identity, proportions, hair and wardrobe exactly.`);
+    const views = labels
+      .filter((l) => l.code === code && l.label.startsWith("[Image"))
+      .map((l) => l.view.replace(/_/g, " "));
+    legend.push(
+      `${ls.join(" ")}: ${ref.kind} ${ref.name} — ${views.join(", ")} reference. Match identity, proportions, hair and wardrobe exactly.`,
+    );
   }
-  for (const [code, l] of audioLabelByCode) legend.push(`${l}: speaking voice of ${req.voiceRefs.find((v) => v.code === code)?.name ?? code}. Use this exact voice timbre.`);
+  for (const [code, l] of audioLabelByCode)
+    legend.push(
+      `${l}: speaking voice of ${req.voiceRefs.find((v) => v.code === code)?.name ?? code}. Use this exact voice timbre.`,
+    );
   if (lipsyncLabel) legend.push(`${lipsyncLabel}: the recorded dialogue for this shot.`);
-  if (mode === "extend") legend.push("[Video1]: the previous shot. Continue it seamlessly from its final frame.");
-  if (mode === "first_frame" || mode === "first_last_frame") legend.push("Start exactly on the supplied first frame" + (mode === "first_last_frame" ? " and land on the supplied last frame." : "."));
+  if (mode === "extend")
+    legend.push("[Video1]: the previous shot. Continue it seamlessly from its final frame.");
+  if (mode === "first_frame" || mode === "first_last_frame")
+    legend.push(
+      "Start exactly on the supplied first frame" +
+        (mode === "first_last_frame" ? " and land on the supplied last frame." : "."),
+    );
 
   const body = req.shot.prompt.replace(/@([A-Z][A-Z0-9_]+)/g, (_, code: string) => nameOf(code));
   const s = req.shot;
@@ -238,13 +305,17 @@ export async function buildRenderPlan(req: RenderPlanInput): Promise<RenderPlan>
     `ACTION: ${body}`,
     `OPENING POSE: ${s.opening_pose}. ENDING POSE: ${s.ending_pose}.`,
     Object.keys(s.expressions).length
-      ? `EXPRESSIONS: ${Object.entries(s.expressions).map(([c, e]) => `${nameOf(c)} — ${e}`).join("; ")}. Emotion: ${s.emotion}.`
+      ? `EXPRESSIONS: ${Object.entries(s.expressions)
+          .map(([c, e]) => `${nameOf(c)} — ${e}`)
+          .join("; ")}. Emotion: ${s.emotion}.`
       : `EMOTION: ${s.emotion}.`,
     `LIGHTING: ${s.lighting}.`,
     describeDialogue(s, nameOf, (c) => audioLabelByCode.get(c), lipsyncLabel),
     `SOUND: ${[s.ambience, ...s.sound_effects].filter(Boolean).join("; ") || "subtle room tone"}. No background music (the score is added in post).`,
     s.continuity.length ? `CONTINUITY: ${s.continuity.join("; ")}.` : "",
-    ...(req.extraDirections?.length ? [`CORRECTIONS FROM REVIEW: ${req.extraDirections.join("; ")}.`] : []),
+    ...(req.extraDirections?.length
+      ? [`CORRECTIONS FROM REVIEW: ${req.extraDirections.join("; ")}.`]
+      : []),
     `CONSTRAINTS: Only the characters listed appear. Keep faces, hair, body proportions and wardrobe identical to the references. Anatomically correct hands with five fingers. No on-screen text, captions, subtitles, logos or watermarks.`,
   ].filter(Boolean);
   const prompt = sections.join("\n\n");
@@ -252,8 +323,14 @@ export async function buildRenderPlan(req: RenderPlanInput): Promise<RenderPlan>
   input["prompt"] = prompt;
   input["duration"] = duration;
   input["resolution"] = resolution;
-  const wantsAdaptive = (mode === "first_frame" || mode === "first_last_frame" || mode === "extend") && caps.adaptiveForFrames;
-  input["aspect_ratio"] = wantsAdaptive ? "adaptive" : caps.aspectRatios.includes(req.aspectRatio) ? req.aspectRatio : caps.aspectRatios[0];
+  const wantsAdaptive =
+    (mode === "first_frame" || mode === "first_last_frame" || mode === "extend") &&
+    caps.adaptiveForFrames;
+  input["aspect_ratio"] = wantsAdaptive
+    ? "adaptive"
+    : caps.aspectRatios.includes(req.aspectRatio)
+      ? req.aspectRatio
+      : caps.aspectRatios[0];
   if (caps.nativeAudio) input["generate_audio"] = req.generateAudio;
   if (caps.fps.length) input["fps"] = caps.fps[0];
   if ("watermark" in req.schema.properties) input["watermark"] = false;
@@ -261,7 +338,11 @@ export async function buildRenderPlan(req: RenderPlanInput): Promise<RenderPlan>
   if (req.seed !== undefined && "seed" in req.schema.properties) input["seed"] = req.seed;
 
   const checked = validateInput(req.schema, input);
-  if (checked.dropped.length) warnings.push(`Dropped unsupported inputs: ${checked.dropped.join(", ")}`);
-  if (checked.errors.length) throw new Error(`Render input for ${s.shot_id} is invalid for ${req.model}: ${checked.errors.join("; ")}`);
+  if (checked.dropped.length)
+    warnings.push(`Dropped unsupported inputs: ${checked.dropped.join(", ")}`);
+  if (checked.errors.length)
+    throw new Error(
+      `Render input for ${s.shot_id} is invalid for ${req.model}: ${checked.errors.join("; ")}`,
+    );
   return { input: checked.input, prompt, mode, resolution, duration, videoInput, labels, warnings };
 }

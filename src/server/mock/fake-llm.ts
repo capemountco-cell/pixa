@@ -18,7 +18,7 @@ function rng(seed: string) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-const pick = <T,>(r: () => number, arr: readonly T[]): T => arr[Math.floor(r() * arr.length)]!;
+const pick = <T>(r: () => number, arr: readonly T[]): T => arr[Math.floor(r() * arr.length)]!;
 
 const NAMES_F = ["Elena", "Vivienne", "Sofia", "Margot", "Isabella", "Celeste"];
 const NAMES_M = ["Marco", "Bruno", "Teodoro", "Luca", "Augusto", "Rafael"];
@@ -32,22 +32,58 @@ function character(code: string, name: string, female: boolean, role: string, id
     facial_identity: female
       ? `${name} has a heart-shaped face, large almond-shaped brown eyes with dramatic winged liner, arched sculpted brows, small upturned nose and full glossy mauve lips`
       : `${name} has a broad round face, rosy cheeks, small pale-blue eyes, bulbous nose and a curled ginger moustache`,
-    body_proportions: female ? "slender hourglass figure, long neck, stylised elongated limbs, head about one-sixth of height" : "short, very round and heavyset, large head relative to body, small hands",
+    body_proportions: female
+      ? "slender hourglass figure, long neck, stylised elongated limbs, head about one-sixth of height"
+      : "short, very round and heavyset, large head relative to body, small hands",
     skin_tone: female ? "warm tan" : "fair with rosy flush",
-    hair: female ? { style: "sleek chin-length blunt bob with heavy straight bangs", color: "jet black with blue highlights" } : { style: "tight ringlet curls with laurel wreath", color: "strawberry blond" },
+    hair: female
+      ? {
+          style: "sleek chin-length blunt bob with heavy straight bangs",
+          color: "jet black with blue highlights",
+        }
+      : { style: "tight ringlet curls with laurel wreath", color: "strawberry blond" },
     eyes: female ? "warm brown" : "pale blue",
-    signature_accessories: female ? ["diamond chandelier earrings", "diamond necklace"] : ["gold laurel wreath", "gold wristwatch"],
-    personality: female ? "confident, teasing, quick-witted and secretly romantic" : "pompous, jealous, easily flustered but soft-hearted",
-    mannerisms: female ? "sly sideways glances, slow knowing smiles" : "clasped hands, indignant huffs",
-    voice: { description: female ? "smooth, low, amused alto" : "blustery, nasal baritone", gender: female ? "female" : "male", age: "adult", accent: "light Italian", pitch: female ? "medium-low" : "medium", pace: "natural" },
+    signature_accessories: female
+      ? ["diamond chandelier earrings", "diamond necklace"]
+      : ["gold laurel wreath", "gold wristwatch"],
+    personality: female
+      ? "confident, teasing, quick-witted and secretly romantic"
+      : "pompous, jealous, easily flustered but soft-hearted",
+    mannerisms: female
+      ? "sly sideways glances, slow knowing smiles"
+      : "clasped hands, indignant huffs",
+    voice: {
+      description: female ? "smooth, low, amused alto" : "blustery, nasal baritone",
+      gender: female ? "female" : "male",
+      age: "adult",
+      accent: "light Italian",
+      pitch: female ? "medium-low" : "medium",
+      pace: "natural",
+    },
     wardrobe: female
       ? [
-          { id: `WD_${code.replace("CHAR_", "")}_ROBE`, name: "White silk robe", description: "long white satin wrap robe with feather cuffs" },
-          { id: `WD_${code.replace("CHAR_", "")}_GOWN`, name: "Evening gown", description: "midnight-blue velvet evening gown" },
+          {
+            id: `WD_${code.replace("CHAR_", "")}_ROBE`,
+            name: "White silk robe",
+            description: "long white satin wrap robe with feather cuffs",
+          },
+          {
+            id: `WD_${code.replace("CHAR_", "")}_GOWN`,
+            name: "Evening gown",
+            description: "midnight-blue velvet evening gown",
+          },
         ]
       : [
-          { id: `WD_${code.replace("CHAR_", "")}_SUIT`, name: "Navy suit", description: "navy wool suit with burgundy scarf" },
-          { id: `WD_${code.replace("CHAR_", "")}_TOWEL`, name: "Spa towel", description: "white spa towel and slippers" },
+          {
+            id: `WD_${code.replace("CHAR_", "")}_SUIT`,
+            name: "Navy suit",
+            description: "navy wool suit with burgundy scarf",
+          },
+          {
+            id: `WD_${code.replace("CHAR_", "")}_TOWEL`,
+            name: "Spa towel",
+            description: "white spa towel and slippers",
+          },
         ],
     expression_notes: "big readable expressions, comedic double-takes",
     source_image_indices: idx,
@@ -55,7 +91,8 @@ function character(code: string, name: string, female: boolean, role: string, id
 }
 
 export function fakeAnalyze(ctx: Ctx) {
-  const existing = (ctx["existing_characters"] as { code: string; name: string }[] | undefined) ?? [];
+  const existing =
+    (ctx["existing_characters"] as { code: string; name: string }[] | undefined) ?? [];
   const images = Number(ctx["image_count"] ?? 0);
   const roles = ["lead", "jealous rival", "charming newcomer"];
   const chars = existing.length
@@ -66,33 +103,78 @@ export function fakeAnalyze(ctx: Ctx) {
         character("CHAR_MARCO", "Marco", false, "charming masseur", []),
       ];
   for (let i = 0; i < images; i++) chars[i % chars.length]!.source_image_indices.push(i);
-  const m = (ctx["video_measurements"] as { measured_average_shot_seconds?: number; measured_cuts_per_minute?: number }[] | undefined)?.[0];
+  const m = (
+    ctx["video_measurements"] as
+      { measured_average_shot_seconds?: number; measured_cuts_per_minute?: number }[] | undefined
+  )?.[0];
   return {
     universe_name: String(ctx["universe"] ?? "Main Universe"),
     style: {
-      visual_style: "Premium cinematic 3D animated feature-film look, stylised adult characters, luxurious European interiors",
+      visual_style:
+        "Premium cinematic 3D animated feature-film look, stylised adult characters, luxurious European interiors",
       animation_style: "expressive squash-and-stretch acting with held comedic poses",
       rendering_and_materials: "silk, satin, marble, gilded wood, crystal",
       color_palette: ["#F4E3C1", "#C9A14A", "#2B2F4A", "#E8C9C0"],
       lighting: "warm golden candlelight with soft bloom, cool window accents",
       camera_language: "dramatic close-ups, slow push-ins, reaction shots",
       lens_and_depth_of_field: "50–85mm feel, shallow depth of field",
-      editing_pace: { average_shot_seconds: m?.measured_average_shot_seconds ?? 6.5, cuts_per_minute: m?.measured_cuts_per_minute ?? 9, notes: "comedic beats held slightly long" },
+      editing_pace: {
+        average_shot_seconds: m?.measured_average_shot_seconds ?? 6.5,
+        cuts_per_minute: m?.measured_cuts_per_minute ?? 9,
+        notes: "comedic beats held slightly long",
+      },
       transitions: ["hard cut", "match cut", "dissolve for time jumps"],
       expressions_and_acting: "exaggerated but consistent faces",
       dialogue_style: "short witty lines",
       humor_and_tone: "romantic comedy, jealousy, reversals",
       sound_design: "room tone, candles crackling, footsteps on marble",
       music_style: "playful pizzicato waltz",
-      story_structure_patterns: ["hook", "setup", "misunderstanding", "escalation", "reveal", "punchline"],
+      story_structure_patterns: [
+        "hook",
+        "setup",
+        "misunderstanding",
+        "escalation",
+        "reveal",
+        "punchline",
+      ],
       genres: ["romantic comedy"],
       content_guidelines: "tasteful",
     },
     characters: chars,
     set_elements: [
-      { code: "LOC_GRAND_SPA", name: "Grand Spa", kind: "location", description: "candlelit marble spa with gilded mirrors and orchids", architecture: "Rococo", materials: "marble, gold leaf", lighting: "candlelight", palette: ["gold", "ivory"], source_image_indices: [] },
-      { code: "LOC_HOTEL_SUITE", name: "Hotel Suite", kind: "location", description: "opulent suite with tufted bed and snowy window", architecture: "Belle Époque", materials: "velvet, silk", lighting: "warm lamps", palette: ["cream", "gold"], source_image_indices: [] },
-      { code: "PROP_SERVICE_BELL", name: "Service bell", kind: "prop", description: "polished brass reception bell on a walnut base", architecture: "", materials: "brass", lighting: "", palette: ["brass"], source_image_indices: [] },
+      {
+        code: "LOC_GRAND_SPA",
+        name: "Grand Spa",
+        kind: "location",
+        description: "candlelit marble spa with gilded mirrors and orchids",
+        architecture: "Rococo",
+        materials: "marble, gold leaf",
+        lighting: "candlelight",
+        palette: ["gold", "ivory"],
+        source_image_indices: [],
+      },
+      {
+        code: "LOC_HOTEL_SUITE",
+        name: "Hotel Suite",
+        kind: "location",
+        description: "opulent suite with tufted bed and snowy window",
+        architecture: "Belle Époque",
+        materials: "velvet, silk",
+        lighting: "warm lamps",
+        palette: ["cream", "gold"],
+        source_image_indices: [],
+      },
+      {
+        code: "PROP_SERVICE_BELL",
+        name: "Service bell",
+        kind: "prop",
+        description: "polished brass reception bell on a walnut base",
+        architecture: "",
+        materials: "brass",
+        lighting: "",
+        palette: ["brass"],
+        source_image_indices: [],
+      },
     ],
     reference_summary: `Analysed ${images} images and ${ctx["video_count"] ?? 0} videos.`,
     transcript_summary: "",
@@ -126,13 +208,20 @@ const LINES_IT = [
   "L'anno prossimo il massaggio lo faccio io.",
 ];
 
-interface CastEntry { code: string; name: string; wardrobe?: { id: string }[] | string[] }
+interface CastEntry {
+  code: string;
+  name: string;
+  wardrobe?: { id: string }[] | string[];
+}
 
 export function fakeScreenplay(ctx: Ctx, seed: string) {
   const r = rng(seed);
   const cast = ((ctx["characters"] as CastEntry[] | undefined) ?? []).slice(0, 3);
-  if (cast.length === 0) cast.push({ code: "CHAR_ELENA", name: "Elena" }, { code: "CHAR_BRUNO", name: "Bruno" });
-  const sets = ((ctx["set_elements"] as { code: string; kind: string }[] | undefined) ?? []).filter((s) => s.kind === "location");
+  if (cast.length === 0)
+    cast.push({ code: "CHAR_ELENA", name: "Elena" }, { code: "CHAR_BRUNO", name: "Bruno" });
+  const sets = ((ctx["set_elements"] as { code: string; kind: string }[] | undefined) ?? []).filter(
+    (s) => s.kind === "location",
+  );
   const loc = sets.length ? sets.map((s) => s.code) : ["LOC_GRAND_SPA"];
   const duration = Number(ctx["duration_seconds"] ?? 60);
   const lang = String(ctx["dialogue_language"] ?? "en");
@@ -149,8 +238,21 @@ export function fakeScreenplay(ctx: Ctx, seed: string) {
     return typeof w0 === "string" ? w0 : w0?.id;
   };
   const scenes = usedActs.map((act, i) => {
-    const chars = i === 0 ? [cast[0]!.code] : cast.slice(0, Math.min(cast.length, i % 2 === 0 ? 3 : 2)).map((c) => c.code);
-    const dialogue = chars.flatMap((code, k) => (k < 2 ? [{ speaker: code, line: pool[(lineIdx++) % pool.length]!, parenthetical: pick(r, ["teasing", "outraged", "whispering", "deadpan"]) }] : []));
+    const chars =
+      i === 0
+        ? [cast[0]!.code]
+        : cast.slice(0, Math.min(cast.length, i % 2 === 0 ? 3 : 2)).map((c) => c.code);
+    const dialogue = chars.flatMap((code, k) =>
+      k < 2
+        ? [
+            {
+              speaker: code,
+              line: pool[lineIdx++ % pool.length]!,
+              parenthetical: pick(r, ["teasing", "outraged", "whispering", "deadpan"]),
+            },
+          ]
+        : [],
+    );
     const wardrobe: Record<string, string> = {};
     for (const code of chars) {
       const c = cast.find((x) => x.code === code);
@@ -170,36 +272,71 @@ export function fakeScreenplay(ctx: Ctx, seed: string) {
       target_seconds: Number((duration * w[i]!).toFixed(2)),
     };
   });
-  const title = storyline ? `The ${pick(r, ["Velvet", "Golden", "Secret", "Midnight"])} ${pick(r, ["Booking", "Surprise", "Rivalry", "Anniversary"])}` : `${pick(r, ["Spa", "Suite", "Candle", "Laurel"])} ${pick(r, ["Jealousy", "Mix-Up", "Gambit", "Affair of the Heart"])}`;
+  const title = storyline
+    ? `The ${pick(r, ["Velvet", "Golden", "Secret", "Midnight"])} ${pick(r, ["Booking", "Surprise", "Rivalry", "Anniversary"])}`
+    : `${pick(r, ["Spa", "Suite", "Candle", "Laurel"])} ${pick(r, ["Jealousy", "Mix-Up", "Gambit", "Affair of the Heart"])}`;
   return {
     title,
-    logline: storyline ? storyline.slice(0, 200) : `${cast[0]!.name}'s perfect evening is upended when a misunderstanding sparks comic jealousy.`,
+    logline: storyline
+      ? storyline.slice(0, 200)
+      : `${cast[0]!.name}'s perfect evening is upended when a misunderstanding sparks comic jealousy.`,
     genre: String(ctx["genre"] ?? "romantic comedy"),
     tone: "playful, warm",
-    premise: storyline || `A pampering evening turns into a jealous farce for ${cast.map((c) => c.name).join(", ")}.`,
+    premise:
+      storyline ||
+      `A pampering evening turns into a jealous farce for ${cast.map((c) => c.name).join(", ")}.`,
     opening_hook: "A suspicious whisper behind a gilded door.",
-    character_objectives: cast.map((c) => ({ character: c.code, objective: pick(r, ["enjoy a perfect evening", "uncover the secret", "win back attention", "keep the surprise hidden"]) })),
+    character_objectives: cast.map((c) => ({
+      character: c.code,
+      objective: pick(r, [
+        "enjoy a perfect evening",
+        "uncover the secret",
+        "win back attention",
+        "keep the surprise hidden",
+      ]),
+    })),
     central_conflict: "A secret surprise looks exactly like betrayal.",
     escalation: ["Overheard booking", "Disguised spying", "Door bursts open"],
     misunderstandings: ["The masseur is mistaken for a rival"],
     plot_twist: "The 'rival' was hired as an anniversary surprise.",
     emotional_resolution: "Jealousy melts into laughter and affection.",
-    final_punchline: pool[(lineIdx++) % pool.length]!,
-    structure: usedActs.map((act, i) => ({ act, scene_ids: [`SC${String(i + 1).padStart(2, "0")}`] })),
+    final_punchline: pool[lineIdx++ % pool.length]!,
+    structure: usedActs.map((act, i) => ({
+      act,
+      scene_ids: [`SC${String(i + 1).padStart(2, "0")}`],
+    })),
     new_characters: [],
     new_set_elements: [],
     scenes,
   };
 }
 
-interface SceneCtx { scene_id: string; location: string; characters: string[]; wardrobe?: Record<string, string>; dialogue: { speaker: string; line: string; parenthetical?: string }[]; target_seconds: number; summary: string }
+interface SceneCtx {
+  scene_id: string;
+  location: string;
+  characters: string[];
+  wardrobe?: Record<string, string>;
+  dialogue: { speaker: string; line: string; parenthetical?: string }[];
+  target_seconds: number;
+  summary: string;
+}
 
 export function fakeStoryboard(ctx: Ctx, seed: string) {
   const r = rng(seed);
   const sp = ctx["screenplay"] as { title: string; scenes: SceneCtx[] };
   const target = Number(ctx["target_duration_seconds"] ?? 60);
-  const lim = (ctx["model_limits"] as { min_generation_seconds: number; max_generation_seconds: number }) ?? { min_generation_seconds: 4, max_generation_seconds: 12 };
-  const framings = ["close-up", "medium shot", "wide establishing shot", "medium close-up", "over-the-shoulder", "insert"];
+  const lim = (ctx["model_limits"] as {
+    min_generation_seconds: number;
+    max_generation_seconds: number;
+  }) ?? { min_generation_seconds: 4, max_generation_seconds: 12 };
+  const framings = [
+    "close-up",
+    "medium shot",
+    "wide establishing shot",
+    "medium close-up",
+    "over-the-shoulder",
+    "insert",
+  ];
   const moves = ["slow push-in", "static", "gentle dolly left", "handheld drift", "slow orbit"];
   const shots: Record<string, unknown>[] = [];
   const sum = sp.scenes.reduce((a, s) => a + s.target_seconds, 0) || target;
@@ -209,16 +346,28 @@ export function fakeStoryboard(ctx: Ctx, seed: string) {
     const each = sceneDur / n;
     for (let k = 0; k < n; k++) {
       const lines = sc.dialogue.filter((_, i) => i % n === k);
-      const gen = Math.max(lim.min_generation_seconds, Math.min(lim.max_generation_seconds, Math.ceil(each + 0.6)));
+      const gen = Math.max(
+        lim.min_generation_seconds,
+        Math.min(lim.max_generation_seconds, Math.ceil(each + 0.6)),
+      );
       const editIn = Math.min(0.3, Math.max(0, gen - each - 0.05));
       const editDur = Number(Math.min(each, gen - editIn).toFixed(2));
       let t = editIn + 0.4;
-      const dialogue = lines.map((l) => {
-        const dur = Math.max(1.2, l.line.split(/\s+/).length / 2.6);
-        const d = { speaker: l.speaker, text: l.line, start: Number(t.toFixed(2)), end: Number(Math.min(editIn + editDur - 0.15, t + dur).toFixed(2)), delivery: l.parenthetical ?? "", language: "en" };
-        t += dur + 0.3;
-        return d;
-      }).filter((d) => d.end > d.start + 0.5);
+      const dialogue = lines
+        .map((l) => {
+          const dur = Math.max(1.2, l.line.split(/\s+/).length / 2.6);
+          const d = {
+            speaker: l.speaker,
+            text: l.line,
+            start: Number(t.toFixed(2)),
+            end: Number(Math.min(editIn + editDur - 0.15, t + dur).toFixed(2)),
+            delivery: l.parenthetical ?? "",
+            language: "en",
+          };
+          t += dur + 0.3;
+          return d;
+        })
+        .filter((d) => d.end > d.start + 0.5);
       const chars = sc.characters.slice(0, 3);
       const idx = shots.length;
       const continuous = idx > 0 && k > 0 && r() < 0.2;
@@ -235,13 +384,25 @@ export function fakeStoryboard(ctx: Ctx, seed: string) {
         props: [],
         required_references: [],
         action: `${chars.map((c) => "@" + c).join(" and ")} ${pick(r, ["exchange a loaded glance", "lean in conspiratorially", "freeze mid-gesture", "react with a comic double-take"])}.`,
-        expressions: Object.fromEntries(chars.map((c) => [c, pick(r, ["smug half-smile", "wide-eyed outrage", "suppressed laughter", "dreamy contentment"])])),
+        expressions: Object.fromEntries(
+          chars.map((c) => [
+            c,
+            pick(r, [
+              "smug half-smile",
+              "wide-eyed outrage",
+              "suppressed laughter",
+              "dreamy contentment",
+            ]),
+          ]),
+        ),
         emotion: pick(r, ["playful tension", "jealous suspicion", "warm surprise"]),
         framing: framings[idx % framings.length]!,
         camera_movement: moves[idx % moves.length]!,
         lighting: "warm golden key from candles camera-left, soft rim light",
         dialogue,
-        sound_effects: [pick(r, ["candle crackle", "soft footsteps on marble", "door creak", "towel rustle"])],
+        sound_effects: [
+          pick(r, ["candle crackle", "soft footsteps on marble", "door creak", "towel rustle"]),
+        ],
         ambience: "quiet luxury spa room tone",
         music_cue: "",
         opening_pose: "characters settled in frame",
@@ -254,14 +415,26 @@ export function fakeStoryboard(ctx: Ctx, seed: string) {
       });
     }
   }
-  if (shots.length) (shots[shots.length - 1] as Record<string, unknown>)["transition_out"] = "fade_out";
+  if (shots.length)
+    (shots[shots.length - 1] as Record<string, unknown>)["transition_out"] = "fade_out";
   return {
     title: sp.title,
     aspect_ratio: "9:16",
     target_duration: target,
-    music: { style: "playful pizzicato waltz with warm strings", cues: [{ at: 0, description: "light mischievous opening" }, { at: target * 0.6, description: "comic tension swell" }, { at: target * 0.85, description: "warm resolution" }] },
+    music: {
+      style: "playful pizzicato waltz with warm strings",
+      cues: [
+        { at: 0, description: "light mischievous opening" },
+        { at: target * 0.6, description: "comic tension swell" },
+        { at: target * 0.85, description: "warm resolution" },
+      ],
+    },
     post_sfx: [
-      { at: Number((target * 0.35).toFixed(2)), description: "comedic record scratch", duration: 1 },
+      {
+        at: Number((target * 0.35).toFixed(2)),
+        description: "comedic record scratch",
+        duration: 1,
+      },
       { at: Number((target * 0.7).toFixed(2)), description: "cartoon boing", duration: 1 },
     ],
     shots,
@@ -280,8 +453,12 @@ export function fakeQc(ctx: Ctx) {
   return {
     scores,
     overall: base,
-    issues: fail ? ["Face drifts from the canonical reference in the second half", "Extra finger on left hand"] : [],
-    prompt_fixes: fail ? ["Keep the face identical to [Image1] throughout", "Hands relaxed with five fingers"] : [],
+    issues: fail
+      ? ["Face drifts from the canonical reference in the second half", "Extra finger on left hand"]
+      : [],
+    prompt_fixes: fail
+      ? ["Keep the face identical to [Image1] throughout", "Hands relaxed with five fingers"]
+      : [],
     summary: fail ? "Identity drift" : "Good take",
   };
 }

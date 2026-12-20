@@ -54,7 +54,9 @@ export async function getWebhookSecret(): Promise<string> {
               on conflict (key) do update set value = excluded.value, updated_at = now()`;
     return key;
   } catch (e) {
-    const [row] = await sql<{ value: { key: string } }[]>`select value from settings where key = 'webhook_secret'`;
+    const [row] = await sql<
+      { value: { key: string } }[]
+    >`select value from settings where key = 'webhook_secret'`;
     if (row) return row.value.key;
     throw e;
   }

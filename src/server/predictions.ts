@@ -8,7 +8,13 @@ import { logEvent } from "./events";
 import { createAssetFromFile, type AssetRow, mimeFor } from "./assets";
 import { probe } from "./media/ffmpeg";
 import { replicate, ReplicateError, sleep, type ReplicatePrediction } from "./replicate/client";
-import { getPricing, priceUnits, type CostContext, type CostEstimate, type Metric } from "./replicate/pricing";
+import {
+  getPricing,
+  priceUnits,
+  type CostContext,
+  type CostEstimate,
+  type Metric,
+} from "./replicate/pricing";
 import { webhookUrl } from "./replicate/webhooks";
 import { downloadToFile, sha256, workDir } from "./storage";
 
@@ -98,7 +104,9 @@ function hashInput(model: string, input: unknown): string {
 
 async function getRow(purposeKey: string): Promise<PredictionRow | undefined> {
   const sql = await db();
-  const [row] = await sql<PredictionRow[]>`select * from predictions where purpose_key = ${purposeKey}`;
+  const [row] = await sql<
+    PredictionRow[]
+  >`select * from predictions where purpose_key = ${purposeKey}`;
   return row;
 }
 
@@ -142,7 +150,9 @@ async function reserve(opts: RunPredictionOptions, inputHash: string): Promise<P
       on conflict (purpose_key) do nothing
       returning *`;
     if (row) return row;
-    const [existing] = await tx<PredictionRow[]>`select * from predictions where purpose_key = ${opts.purposeKey}`;
+    const [existing] = await tx<
+      PredictionRow[]
+    >`select * from predictions where purpose_key = ${opts.purposeKey}`;
     return existing!;
   });
 }
@@ -186,14 +196,23 @@ async function markSubmitted(row: PredictionRow, p: ReplicatePrediction): Promis
 
 function normalizeStatus(s: string): PredictionRow["status"] {
   if (s === "aborted") return "canceled";
-  if (s === "starting" || s === "processing" || s === "succeeded" || s === "failed" || s === "canceled") return s;
+  if (
+    s === "starting" ||
+    s === "processing" ||
+    s === "succeeded" ||
+    s === "failed" ||
+    s === "canceled"
+  )
+    return s;
   return "processing";
 }
 
 async function isCanceled(movieId: string | null | undefined): Promise<boolean> {
   if (!movieId) return false;
   const sql = await db();
-  const [m] = await sql<{ cancel_requested: boolean }[]>`select cancel_requested from movies where id = ${movieId}`;
+  const [m] = await sql<
+    { cancel_requested: boolean }[]
+  >`select cancel_requested from movies where id = ${movieId}`;
   return !!m?.cancel_requested;
 }
 
@@ -210,7 +229,8 @@ function collectUrls(output: unknown): string[] {
 
 function outputText(output: unknown): string {
   if (typeof output === "string") return output;
-  if (Array.isArray(output)) return output.map((x) => (typeof x === "string" ? x : JSON.stringify(x))).join("");
+  if (Array.isArray(output))
+    return output.map((x) => (typeof x === "string" ? x : JSON.stringify(x))).join("");
   if (output && typeof output === "object") {
     const o = output as Record<string, unknown>;
     if (typeof o["transcription"] === "string") return o["transcription"];
@@ -220,7 +240,11 @@ function outputText(output: unknown): string {
   return "";
 }
 
-async function persistOutputs(row: PredictionRow, opts: RunPredictionOptions, output: unknown): Promise<AssetRow[]> {
+async function persistOutputs(
+  row: PredictionRow,
+  opts: RunPredictionOptions,
+  output: unknown,
+): Promise<AssetRow[]> {
   if (opts.outputMode !== "files") return [];
   const urls = collectUrls(output);
   const dir = await workDir("downloads", row.id);
@@ -245,7 +269,12 @@ async function persistOutputs(row: PredictionRow, opts: RunPredictionOptions, ou
         movieId: opts.movieId ?? null,
         universeId: opts.universeId ?? null,
         mime: mimeFor(filename),
-        meta: { prediction_id: row.id, replicate_id: row.replicate_id, source_url: url, model: row.model },
+        meta: {
+          prediction_id: row.id,
+          replicate_id: row.replicate_id,
+          source_url: url,
+          model: row.model,
+        },
       });
       assets.push(asset);
     }
@@ -267,8 +296,10 @@ async function meteredUnits(
   const videos = assets.filter((a) => a.kind === "video");
   const audios = assets.filter((a) => a.kind === "audio");
   const images = assets.filter((a) => a.kind === "image");
-  if (m["video_output_duration_seconds"] !== undefined) units.video_output_duration_seconds = m["video_output_duration_seconds"];
-  else if (videos.length) units.video_output_duration_seconds = videos.reduce((a, v) => a + (v.duration_s ?? 0), 0);
+  if (m["video_output_duration_seconds"] !== undefined)
+    units.video_output_duration_seconds = m["video_output_duration_seconds"];
+  else if (videos.length)
+    units.video_output_duration_seconds = videos.reduce((a, v) => a + (v.duration_s ?? 0), 0);
   if (m["image_output_count"] !== undefined) units.image_output_count = m["image_output_count"];
   else if (images.length) units.image_output_count = images.length;
   if (audios.length) {
@@ -281,13 +312,18 @@ async function meteredUnits(
   else units.token_input_count = Math.ceil(JSON.stringify(row.input).length / 4);
   if (outTok !== undefined) units.token_output_count = outTok;
   else if (text) units.token_output_count = Math.ceil(text.length / 4);
-  const chars = ["text", "prompt"].map((k) => row.input[k]).find((v) => typeof v === "string") as string | undefined;
+  const chars = ["text", "prompt"].map((k) => row.input[k]).find((v) => typeof v === "string") as
+    string | undefined;
   if (chars) units.character_input_count = chars.length;
   if (m["predict_time"] !== undefined) units.predict_time_seconds = m["predict_time"];
   return units;
 }
 
-async function finalize(row: PredictionRow, opts: RunPredictionOptions, p: ReplicatePrediction): Promise<PredictionRow> {
+async function finalize(
+  row: PredictionRow,
+  opts: RunPredictionOptions,
+  p: ReplicatePrediction,
+): Promise<PredictionRow> {
   const sql = await db();
   const status = normalizeStatus(p.status);
   let assets: AssetRow[] = [];
@@ -320,7 +356,10 @@ async function finalize(row: PredictionRow, opts: RunPredictionOptions, p: Repli
   return updated!;
 }
 
-export async function loadResult(row: PredictionRow, opts: Pick<RunPredictionOptions, "outputMode">): Promise<PredictionResult> {
+export async function loadResult(
+  row: PredictionRow,
+  opts: Pick<RunPredictionOptions, "outputMode">,
+): Promise<PredictionResult> {
   const sql = await db();
   const assets = row.output_asset_ids.length
     ? await sql<AssetRow[]>`select * from assets where id = any(${row.output_asset_ids}::uuid[])`
@@ -342,12 +381,17 @@ export async function runPrediction(opts: RunPredictionOptions): Promise<Predict
       // Crash between completion and download: download now (output URLs are valid for ~1h).
       const assets = await persistOutputs(row, opts, row.output);
       const sql = await db();
-      [row] = await sql<PredictionRow[]>`update predictions set output_asset_ids = ${assets.map((a) => a.id)}::uuid[] where id = ${row.id} returning *`;
+      [row] = await sql<
+        PredictionRow[]
+      >`update predictions set output_asset_ids = ${assets.map((a) => a.id)}::uuid[] where id = ${row.id} returning *`;
     }
     return loadResult(row!, opts);
   }
   if (row && (row.status === "failed" || row.status === "canceled" || row.status === "lost")) {
-    throw new PredictionFailedError(`Prediction ${opts.purposeKey} ${row.status}: ${row.error ?? ""}`, row);
+    throw new PredictionFailedError(
+      `Prediction ${opts.purposeKey} ${row.status}: ${row.error ?? ""}`,
+      row,
+    );
   }
   if (!row) row = await reserve(opts, inputHash);
 
@@ -357,17 +401,27 @@ export async function runPrediction(opts: RunPredictionOptions): Promise<Predict
       await sql`update predictions set status = 'canceled', updated_at = now() where id = ${row.id}`;
       throw new CanceledError();
     }
-    const adopted = row.submitted_at || Date.now() - new Date(row.created_at).getTime() > 5_000 ? await reconcileReserved(row) : undefined;
+    const adopted =
+      row.submitted_at || Date.now() - new Date(row.created_at).getTime() > 5_000
+        ? await reconcileReserved(row)
+        : undefined;
     if (adopted) {
       row = await markSubmitted(row, adopted);
-      await logEvent(opts.movieId ?? null, opts.purpose, `Recovered in-flight prediction ${adopted.id} after restart`, { level: "warn" });
+      await logEvent(
+        opts.movieId ?? null,
+        opts.purpose,
+        `Recovered in-flight prediction ${adopted.id} after restart`,
+        { level: "warn" },
+      );
     } else {
       const sql = await db();
       // Persist the exact payload we are about to send (it may differ from a stale reservation).
       await sql`update predictions set input = ${json(opts.input)}, input_hash = ${inputHash}, submitted_at = now(), updated_at = now() where id = ${row.id}`;
       row = { ...row, input: opts.input };
       try {
-        const p = await replicate().createPrediction(opts.model, opts.input, { webhook: webhookUrl() });
+        const p = await replicate().createPrediction(opts.model, opts.input, {
+          webhook: webhookUrl(),
+        });
         row = await markSubmitted(row, p);
       } catch (e) {
         if (e instanceof ReplicateError && !e.retryable) {
@@ -390,18 +444,31 @@ export async function runPrediction(opts: RunPredictionOptions): Promise<Predict
   let delay = 1500;
   for (;;) {
     const sql = await db();
-    const freshRows: PredictionRow[] = await sql<PredictionRow[]>`select * from predictions where id = ${rowId}`;
+    const freshRows: PredictionRow[] = await sql<
+      PredictionRow[]
+    >`select * from predictions where id = ${rowId}`;
     const cur: PredictionRow = freshRows[0]!;
     if (await isCanceled(opts.movieId)) {
-      if (cur.replicate_id) await replicate().cancelPrediction(cur.replicate_id).catch(() => undefined);
+      if (cur.replicate_id)
+        await replicate()
+          .cancelPrediction(cur.replicate_id)
+          .catch(() => undefined);
       await sql`update predictions set status = 'canceled', updated_at = now() where id = ${rowId} and status not in ('succeeded','failed')`;
       throw new CanceledError();
     }
     const p = await replicate().getPrediction(cur.replicate_id!);
-    if (p.status === "succeeded" || p.status === "failed" || p.status === "canceled" || p.status === "aborted") {
+    if (
+      p.status === "succeeded" ||
+      p.status === "failed" ||
+      p.status === "canceled" ||
+      p.status === "aborted"
+    ) {
       const done: PredictionRow = await finalize(cur, opts, p);
       if (done.status !== "succeeded") {
-        throw new PredictionFailedError(`${opts.purpose} prediction ${p.id} ${done.status}: ${done.error ?? "no error message"}`, done);
+        throw new PredictionFailedError(
+          `${opts.purpose} prediction ${p.id} ${done.status}: ${done.error ?? "no error message"}`,
+          done,
+        );
       }
       return loadResult(done, opts);
     }
@@ -409,21 +476,41 @@ export async function runPrediction(opts: RunPredictionOptions): Promise<Predict
       await sql`update predictions set status = ${normalizeStatus(p.status)}, updated_at = now() where id = ${rowId}`;
     }
     if (Date.now() - started > timeout) {
-      await replicate().cancelPrediction(cur.replicate_id!).catch(() => undefined);
-      throw new Error(`${opts.purpose} prediction ${cur.replicate_id} timed out after ${Math.round(timeout / 1000)}s`);
+      await replicate()
+        .cancelPrediction(cur.replicate_id!)
+        .catch(() => undefined);
+      throw new Error(
+        `${opts.purpose} prediction ${cur.replicate_id} timed out after ${Math.round(timeout / 1000)}s`,
+      );
     }
-    if (opts.onWait && (await opts.onWait()) === false) throw new Error("Job lease lost while waiting on prediction");
-    await sleep(delay);
+    if (opts.onWait && (await opts.onWait()) === false)
+      throw new Error("Job lease lost while waiting on prediction");
+    // Sleep, but wake early when a webhook touches the row.
+    const seen = new Date(cur.updated_at).getTime();
+    for (let waited = 0; waited < delay; waited += 1000) {
+      await sleep(Math.min(1000, delay - waited));
+      const [t] = await sql<
+        { updated_at: Date }[]
+      >`select updated_at from predictions where id = ${rowId}`;
+      if (t && new Date(t.updated_at).getTime() > seen + 1) break;
+    }
     delay = Math.min(10_000, Math.round(delay * 1.4));
   }
 }
 
-/** Update a prediction row from a verified webhook payload. */
+/**
+ * Record a verified webhook. Terminal states are NOT written here: the worker that
+ * owns the prediction finalizes it (downloads outputs, computes confirmed cost).
+ * The webhook only bumps the row so the waiting worker re-checks immediately
+ * instead of sleeping until its next poll.
+ */
 export async function applyWebhook(p: ReplicatePrediction): Promise<boolean> {
   const sql = await db();
   const res = await sql`
-    update predictions set status = ${normalizeStatus(p.status)}, metrics = ${json(p.metrics ?? null)}, updated_at = now()
-    where replicate_id = ${p.id} and status not in ('succeeded','failed','canceled')`;
+    update predictions set metrics = coalesce(${json(p.metrics ?? null)}, metrics),
+      status = case when status = 'starting' and ${p.status} = 'processing' then 'processing' else status end,
+      updated_at = now()
+    where replicate_id = ${p.id} and status not in ('succeeded','failed','canceled','lost')`;
   return res.count > 0;
 }
 

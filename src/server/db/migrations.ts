@@ -196,4 +196,14 @@ create table if not exists events (
 create index if not exists events_movie_idx on events(movie_id, id);
 `,
   },
+  {
+    id: 2,
+    name: "job_rerun_requests",
+    sql: `
+-- A dedupe-enqueue that arrives while the job is running must not be lost:
+-- it is recorded here and honoured when the running attempt finishes.
+alter table jobs add column if not exists rerun_requested boolean not null default false;
+alter table jobs add column if not exists rerun_at timestamptz;
+`,
+  },
 ];

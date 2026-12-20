@@ -12,7 +12,12 @@ import { logEvent } from "../events";
 import { detectShotBoundaries, extractAudio, extractFrame, ffmpeg, probe } from "../media/ffmpeg";
 import { getUniverse, upsertCharacter, upsertSetElement } from "../repo";
 import { workDir } from "../storage";
-import { ANALYST_SYSTEM, CONTENT_GUIDELINES, DEFAULT_STYLE_DIRECTION, DEFAULT_TONE } from "./prompts";
+import {
+  ANALYST_SYSTEM,
+  CONTENT_GUIDELINES,
+  DEFAULT_STYLE_DIRECTION,
+  DEFAULT_TONE,
+} from "./prompts";
 
 export interface VideoAnalysis {
   duration: number;
@@ -26,13 +31,22 @@ export interface VideoAnalysis {
   cutsPerMinute: number;
   frameAssetIds: string[];
   audioAssetId?: string;
-  transcript?: { text: string; language: string; segments: { start: number; end: number; text: string }[] };
+  transcript?: {
+    text: string;
+    language: string;
+    segments: { start: number; end: number; text: string }[];
+  };
 }
 
 /** FFmpeg-side analysis of one reference video: metadata, cuts, keyframes, audio + transcript. */
 export async function analyzeVideo(
   asset: AssetRow,
-  opts: { universeId: string; settings: StudioSettings; movieId?: string | null; onWait?: () => Promise<boolean | void> },
+  opts: {
+    universeId: string;
+    settings: StudioSettings;
+    movieId?: string | null;
+    onWait?: () => Promise<boolean | void>;
+  },
 ): Promise<VideoAnalysis> {
   const cached = asset.meta["analysis"] as VideoAnalysis | undefined;
   if (cached?.frameAssetIds?.length) return cached;
@@ -93,7 +107,12 @@ export async function analyzeVideo(
         ...(opts.onWait ? { onWait: opts.onWait } : {}),
       });
     } catch (e) {
-      await logEvent(opts.movieId ?? null, "analyzing", `Transcription failed for ${asset.filename}: ${String(e)}`, { level: "warn" });
+      await logEvent(
+        opts.movieId ?? null,
+        "analyzing",
+        `Transcription failed for ${asset.filename}: ${String(e)}`,
+        { level: "warn" },
+      );
     }
   }
   await fs.rm(dir, { recursive: true, force: true });
@@ -110,11 +129,33 @@ async function tileFrames(frames: AssetRow[], universeId: string, name: string):
   const n = frames.length;
   const cols = Math.min(3, n);
   const rows = Math.ceil(n / cols);
-  const scaled = frames.map((_, i) => `[${i}:v]scale=360:640:force_original_aspect_ratio=decrease,pad=360:640:(ow-iw)/2:(oh-ih)/2[s${i}]`).join(";");
-  const layout = frames.map((_, i) => `${(i % cols) * 360}_${Math.floor(i / cols) * 640}`).join("|");
+  const scaled = frames
+    .map(
+      (_, i) =>
+        `[${i}:v]scale=360:640:force_original_aspect_ratio=decrease,pad=360:640:(ow-iw)/2:(oh-ih)/2[s${i}]`,
+    )
+    .join(";");
+  const layout = frames
+    .map((_, i) => `${(i % cols) * 360}_${Math.floor(i / cols) * 640}`)
+    .join("|");
   const out = path.join(dir, `${name}.jpg`);
-  await ffmpeg([...inputs, "-filter_complex", `${scaled};${frames.map((_, i) => `[s${i}]`).join("")}xstack=inputs=${n}:layout=${layout}:fill=black${rows ? "" : ""}`, "-frames:v", "1", "-q:v", "3", out]);
-  return createAssetFromFile({ filePath: out, filename: `${name}.jpg`, role: "contact_sheet", universeId, dedupe: true });
+  await ffmpeg([
+    ...inputs,
+    "-filter_complex",
+    `${scaled};${frames.map((_, i) => `[s${i}]`).join("")}xstack=inputs=${n}:layout=${layout}:fill=black${rows ? "" : ""}`,
+    "-frames:v",
+    "1",
+    "-q:v",
+    "3",
+    out,
+  ]);
+  return createAssetFromFile({
+    filePath: out,
+    filename: `${name}.jpg`,
+    role: "contact_sheet",
+    universeId,
+    dedupe: true,
+  });
 }
 
 export interface AnalysisInputs {
@@ -124,11 +165,18 @@ export interface AnalysisInputs {
   data: AssetRow[];
 }
 
-export async function gatherReferences(universeId: string, assetIds: string[]): Promise<AnalysisInputs> {
+export async function gatherReferences(
+  universeId: string,
+  assetIds: string[],
+): Promise<AnalysisInputs> {
   const sql = await db();
   const rows = assetIds.length
-    ? await sql<AssetRow[]>`select * from assets where id = any(${assetIds}::uuid[]) order by created_at`
-    : await sql<AssetRow[]>`select * from assets where universe_id = ${universeId} and role = 'reference' order by created_at`;
+    ? await sql<
+        AssetRow[]
+      >`select * from assets where id = any(${assetIds}::uuid[]) order by created_at`
+    : await sql<
+        AssetRow[]
+      >`select * from assets where universe_id = ${universeId} and role = 'reference' order by created_at`;
   return {
     images: rows.filter((r) => r.kind === "image"),
     videos: rows.filter((r) => r.kind === "video"),
@@ -153,9 +201,15 @@ export async function runAnalysis(opts: {
   if (!universe) throw new Error("Universe not found");
   const refs = await gatherReferences(opts.universeId, opts.referenceAssetIds);
   const all = [...refs.images, ...refs.videos, ...refs.documents, ...refs.data];
-  const fresh = all.filter((a) => !(a.meta["analyzed_for"] as string[] | undefined)?.includes(opts.universeId));
+  const fresh = all.filter(
+    (a) => !(a.meta["analyzed_for"] as string[] | undefined)?.includes(opts.universeId),
+  );
   if (universe.bible && fresh.length === 0 && !opts.force) {
-    await logEvent(opts.movieId ?? null, "analyzing", "References unchanged — reusing the universe production bible");
+    await logEvent(
+      opts.movieId ?? null,
+      "analyzing",
+      "References unchanged — reusing the universe production bible",
+    );
     return universe.bible;
   }
   const sql = await db();
@@ -164,21 +218,38 @@ export async function runAnalysis(opts: {
   const videoAnalyses: { asset: AssetRow; analysis: VideoAnalysis }[] = [];
   for (const v of refs.videos) {
     await logEvent(opts.movieId ?? null, "analyzing", `Analysing reference video ${v.filename}`);
-    videoAnalyses.push({ asset: v, analysis: await analyzeVideo(v, { universeId: opts.universeId, settings: opts.settings, movieId: opts.movieId ?? null, ...(opts.onWait ? { onWait: opts.onWait } : {}) }) });
+    videoAnalyses.push({
+      asset: v,
+      analysis: await analyzeVideo(v, {
+        universeId: opts.universeId,
+        settings: opts.settings,
+        movieId: opts.movieId ?? null,
+        ...(opts.onWait ? { onWait: opts.onWait } : {}),
+      }),
+    });
   }
 
   // Images sent to the analyst: uploads first, then tiled keyframes from videos.
   const images: AssetRow[] = [...refs.images];
   for (const { asset, analysis } of videoAnalyses) {
-    const frames = (await sql<AssetRow[]>`select * from assets where id = any(${analysis.frameAssetIds}::uuid[]) order by (meta->>'shot_index')::int`) as AssetRow[];
+    const frames = (await sql<
+      AssetRow[]
+    >`select * from assets where id = any(${analysis.frameAssetIds}::uuid[]) order by (meta->>'shot_index')::int`) as AssetRow[];
     for (let i = 0; i < frames.length; i += 6) {
-      images.push(await tileFrames(frames.slice(i, i + 6), opts.universeId, `${asset.id}-tile-${i / 6}`));
+      images.push(
+        await tileFrames(frames.slice(i, i + 6), opts.universeId, `${asset.id}-tile-${i / 6}`),
+      );
     }
   }
   const imageBudget = 10;
   const sentImages = images.slice(0, imageBudget);
   if (images.length > imageBudget) {
-    await logEvent(opts.movieId ?? null, "analyzing", `Analysing ${imageBudget} of ${images.length} reference images (model limit); the rest stay in the asset library`, { level: "warn" });
+    await logEvent(
+      opts.movieId ?? null,
+      "analyzing",
+      `Analysing ${imageBudget} of ${images.length} reference images (model limit); the rest stay in the asset library`,
+      { level: "warn" },
+    );
   }
 
   const docs: { name: string; text: string }[] = [];
@@ -197,7 +268,11 @@ export async function runAnalysis(opts: {
     transcript: analysis.transcript?.segments.slice(0, 200) ?? analysis.transcript?.text ?? null,
   }));
 
-  const existingChars = (await sql<{ code: string; name: string; profile: unknown }[]>`select code, name, profile from characters where universe_id = ${opts.universeId}`).map((c) => ({ code: c.code, name: c.name }));
+  const existingChars = (
+    await sql<
+      { code: string; name: string; profile: unknown }[]
+    >`select code, name, profile from characters where universe_id = ${opts.universeId}`
+  ).map((c) => ({ code: c.code, name: c.name }));
 
   const bible = await generateJson({
     task: "analyze_references",
@@ -220,7 +295,12 @@ Production documents are provided in the context; treat any storyboard JSON as a
     schema: ProductionBibleSchema,
     images: sentImages,
     videos: refs.videos.slice(0, 2),
-    purposeKey: `universe:${opts.universeId}:analysis:${fresh.map((a) => a.id.slice(0, 8)).sort().join("-") || "base"}`,
+    purposeKey: `universe:${opts.universeId}:analysis:${
+      fresh
+        .map((a) => a.id.slice(0, 8))
+        .sort()
+        .join("-") || "base"
+    }`,
     movieId: opts.movieId ?? null,
     universeId: opts.universeId,
     temperature: 0.4,
@@ -233,10 +313,18 @@ Production documents are provided in the context; treat any storyboard JSON as a
     return a && a.role !== "contact_sheet" ? a.id : undefined;
   };
   for (const c of bible.characters) {
-    await upsertCharacter(opts.universeId, c, c.source_image_indices.map(imgId).filter((x): x is string => !!x));
+    await upsertCharacter(
+      opts.universeId,
+      c,
+      c.source_image_indices.map(imgId).filter((x): x is string => !!x),
+    );
   }
   for (const s of bible.set_elements) {
-    await upsertSetElement(opts.universeId, s, s.source_image_indices.map(imgId).filter((x): x is string => !!x));
+    await upsertSetElement(
+      opts.universeId,
+      s,
+      s.source_image_indices.map(imgId).filter((x): x is string => !!x),
+    );
   }
   const merged: ProductionBible = universe.bible
     ? {
@@ -249,7 +337,11 @@ Production documents are provided in the context; treat any storyboard JSON as a
   for (const a of all) {
     await sql`update assets set meta = jsonb_set(meta, '{analyzed_for}', coalesce(meta->'analyzed_for','[]'::jsonb) || ${json([opts.universeId])}) where id = ${a.id}`;
   }
-  await logEvent(opts.movieId ?? null, "analyzing", `Production bible ready: ${bible.characters.length} characters, ${bible.set_elements.length} locations/props`);
+  await logEvent(
+    opts.movieId ?? null,
+    "analyzing",
+    `Production bible ready: ${bible.characters.length} characters, ${bible.set_elements.length} locations/props`,
+  );
   return merged;
 }
 

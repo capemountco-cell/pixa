@@ -17,12 +17,17 @@ async function main() {
     mock = await startFakeReplicate({
       port: cfg.mockReplicatePort,
       dataDir: cfg.dataDir,
-      ...(process.env["MOCK_WEBHOOK_SECRET"] ? { webhookSecret: process.env["MOCK_WEBHOOK_SECRET"] } : {}),
+      ...(process.env["MOCK_WEBHOOK_SECRET"]
+        ? { webhookSecret: process.env["MOCK_WEBHOOK_SECRET"] }
+        : {}),
     });
     console.log(`[worker] MOCK provider at ${cfg.replicateApiBase} — no credits are used`);
   } else {
-    if (!cfg.replicateApiToken) throw new Error("REPLICATE_API_TOKEN is required when PROVIDER_MODE=replicate");
-    console.log(`[worker] Replicate provider (${cfg.replicateApiBase})${cfg.publicBaseUrl ? `, webhooks → ${cfg.publicBaseUrl}` : ", polling only (set PUBLIC_BASE_URL for webhooks)"}`);
+    if (!cfg.replicateApiToken)
+      throw new Error("REPLICATE_API_TOKEN is required when PROVIDER_MODE=replicate");
+    console.log(
+      `[worker] Replicate provider (${cfg.replicateApiBase})${cfg.publicBaseUrl ? `, webhooks → ${cfg.publicBaseUrl}` : ", polling only (set PUBLIC_BASE_URL for webhooks)"}`,
+    );
   }
   const worker = await startWorker();
   console.log(`[worker] ${cfg.workerId} started, data dir ${cfg.dataDir}`);

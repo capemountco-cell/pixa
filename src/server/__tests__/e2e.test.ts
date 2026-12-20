@@ -1,7 +1,13 @@
 // @vitest-environment node
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { setupHarness, makeReferences, runUntil, movieStatus, type Harness } from "@/test/server-harness";
+import {
+  setupHarness,
+  makeReferences,
+  runUntil,
+  movieStatus,
+  type Harness,
+} from "@/test/server-harness";
 import { createMovie } from "@/server/pipeline/orchestrator";
 import { getMovie, listShots } from "@/server/repo";
 import { sql } from "@/server/db/client";
@@ -28,11 +34,15 @@ describe("full upload → export pipeline (mock provider)", () => {
       referenceAssetIds: refs,
       budgetUsd: 40,
     });
-    const worker = await runUntil(async () => ["completed", "failed", "paused"].includes(await movieStatus(movie.id)), { timeoutMs: 300_000 });
+    const worker = await runUntil(
+      async () => ["completed", "failed", "paused"].includes(await movieStatus(movie.id)),
+      { timeoutMs: 300_000 },
+    );
     await worker.stop();
     const done = await getMovie(movie.id);
     if (done?.status !== "completed") {
-      const ev = await sql()`select stage, level, message from events where movie_id = ${movie.id} order by id desc limit 15`;
+      const ev =
+        await sql()`select stage, level, message from events where movie_id = ${movie.id} order by id desc limit 15`;
       console.error(ev);
     }
     expect(done?.status).toBe("completed");
@@ -50,7 +60,8 @@ describe("full upload → export pipeline (mock provider)", () => {
     expect(shots.every((s) => s.best_take_id)).toBe(true);
 
     // No duplicate paid predictions.
-    const dup = await sql()`select purpose_key, count(*)::int n from predictions group by purpose_key having count(*) > 1`;
+    const dup =
+      await sql()`select purpose_key, count(*)::int n from predictions group by purpose_key having count(*) > 1`;
     expect(dup.length).toBe(0);
     const report = done!.edit.exportReport as Record<string, unknown> | undefined;
     expect(report).toBeTruthy();

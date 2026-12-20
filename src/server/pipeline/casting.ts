@@ -16,14 +16,24 @@ import {
   type SetElementRow,
 } from "../repo";
 
-export const CHARACTER_VIEWS = ["front", "three_quarter", "side", "full_body", "expressions"] as const;
+export const CHARACTER_VIEWS = [
+  "front",
+  "three_quarter",
+  "side",
+  "full_body",
+  "expressions",
+] as const;
 
 const VIEW_PROMPTS: Record<(typeof CHARACTER_VIEWS)[number], string> = {
-  front: "Character reference portrait, front view, head and shoulders, neutral warm expression, looking at camera, plain softly lit warm studio backdrop.",
-  three_quarter: "Character reference, three-quarter view facing left, waist up, gentle smile, plain softly lit warm studio backdrop.",
+  front:
+    "Character reference portrait, front view, head and shoulders, neutral warm expression, looking at camera, plain softly lit warm studio backdrop.",
+  three_quarter:
+    "Character reference, three-quarter view facing left, waist up, gentle smile, plain softly lit warm studio backdrop.",
   side: "Character reference, clean side profile view, head and shoulders, plain softly lit warm studio backdrop.",
-  full_body: "Character reference, full body standing pose head to toe, front view, arms relaxed, plain softly lit warm studio backdrop, whole figure visible.",
-  expressions: "Expression sheet: the same character in a 2x2 grid showing delight, jealousy, surprise and smug satisfaction, head and shoulders, plain backdrop.",
+  full_body:
+    "Character reference, full body standing pose head to toe, front view, arms relaxed, plain softly lit warm studio backdrop, whole figure visible.",
+  expressions:
+    "Expression sheet: the same character in a 2x2 grid showing delight, jealousy, surprise and smug satisfaction, head and shoulders, plain backdrop.",
 };
 
 function identityText(c: CharacterRow, wardrobeId?: string): string {
@@ -78,7 +88,9 @@ export async function prepareCharacters(
   onProgress?: (p: number) => Promise<void>,
 ): Promise<void> {
   const used = usedCodes(storyboard);
-  const chars = (await listCharacters(movie.universe_id)).filter((c) => used.characters.has(c.code));
+  const chars = (await listCharacters(movie.universe_id)).filter((c) =>
+    used.characters.has(c.code),
+  );
   const style = bible.style.visual_style;
   const sql = await db();
   const takenVoices = new Set<string>();
@@ -107,15 +119,29 @@ export async function prepareCharacters(
       for (const view of CHARACTER_VIEWS) {
         if (refs[view]) continue; // approved/existing references are reused, never regenerated
         const basis = refs["front"] ? [refs["front"], ...sourceRefIds(refs)] : sourceRefIds(refs);
-        await logEvent(movie.id, "characters", `Generating ${view.replace("_", " ")} reference for ${c.name}`);
-        await gen(view, `${VIEW_PROMPTS[view]} ${identityText(c, defaultWardrobe)} Style: ${style}. Preserve the exact identity from the reference images.`, basis, view === "full_body" || view === "expressions" ? "9:16" : "3:4");
+        await logEvent(
+          movie.id,
+          "characters",
+          `Generating ${view.replace("_", " ")} reference for ${c.name}`,
+        );
+        await gen(
+          view,
+          `${VIEW_PROMPTS[view]} ${identityText(c, defaultWardrobe)} Style: ${style}. Preserve the exact identity from the reference images.`,
+          basis,
+          view === "full_body" || view === "expressions" ? "9:16" : "3:4",
+        );
       }
       // Wardrobe variations required by the storyboard.
       for (const w of used.wardrobe.get(c.code) ?? []) {
         const key = `wardrobe:${w}`;
         if (w === defaultWardrobe || refs[key]) continue;
         await logEvent(movie.id, "characters", `Generating wardrobe ${w} for ${c.name}`);
-        await gen(key, `${VIEW_PROMPTS.full_body} ${identityText(c, w)} Style: ${style}. Same person as the references, only the outfit changes.`, [refs["front"]!, refs["full_body"]!].filter(Boolean), "9:16");
+        await gen(
+          key,
+          `${VIEW_PROMPTS.full_body} ${identityText(c, w)} Style: ${style}. Same person as the references, only the outfit changes.`,
+          [refs["front"]!, refs["full_body"]!].filter(Boolean),
+          "9:16",
+        );
       }
     }
     // Voice profile + reference voice sample for consistent dialogue across shots.
@@ -185,14 +211,28 @@ export async function shotReferences(
   universeId: string,
   shot: Storyboard["shots"][number],
 ): Promise<{
-  refs: { code: string; kind: "character" | "location" | "prop" | "style"; name: string; view: string; asset: AssetRow }[];
+  refs: {
+    code: string;
+    kind: "character" | "location" | "prop" | "style";
+    name: string;
+    view: string;
+    asset: AssetRow;
+  }[];
   voices: { code: string; name: string; asset: AssetRow }[];
   characters: CharacterRow[];
   sets: SetElementRow[];
 }> {
   const chars = (await listCharacters(universeId)).filter((c) => shot.characters.includes(c.code));
-  const sets = (await listSetElements(universeId)).filter((s) => s.code === shot.location || shot.props.includes(s.code));
-  const out: { code: string; kind: "character" | "location" | "prop" | "style"; name: string; view: string; assetId: string }[] = [];
+  const sets = (await listSetElements(universeId)).filter(
+    (s) => s.code === shot.location || shot.props.includes(s.code),
+  );
+  const out: {
+    code: string;
+    kind: "character" | "location" | "prop" | "style";
+    name: string;
+    view: string;
+    assetId: string;
+  }[] = [];
   for (const c of chars) {
     const w = shot.wardrobe[c.code];
     const wardrobeRef = w ? c.refs[`wardrobe:${w}`] : undefined;
@@ -201,24 +241,48 @@ export async function shotReferences(
       ["three_quarter", c.refs["three_quarter"]],
       [wardrobeRef ? `wardrobe ${w}` : "full_body", wardrobeRef ?? c.refs["full_body"]],
     ];
-    for (const [view, id] of views) if (id) out.push({ code: c.code, kind: "character", name: c.name, view, assetId: id });
+    for (const [view, id] of views)
+      if (id) out.push({ code: c.code, kind: "character", name: c.name, view, assetId: id });
     if (!views.some(([, id]) => id)) {
       const src = sourceRefIds(c.refs)[0];
-      if (src) out.push({ code: c.code, kind: "character", name: c.name, view: "source", assetId: src });
+      if (src)
+        out.push({ code: c.code, kind: "character", name: c.name, view: "source", assetId: src });
     }
   }
   for (const s of sets) {
     const id = s.refs["establishing"] ?? sourceRefIds(s.refs)[0];
-    if (id) out.push({ code: s.code, kind: s.kind === "location" ? "location" : "prop", name: s.name, view: s.kind === "location" ? "establishing" : "product", assetId: id });
+    if (id)
+      out.push({
+        code: s.code,
+        kind: s.kind === "location" ? "location" : "prop",
+        name: s.name,
+        view: s.kind === "location" ? "establishing" : "product",
+        assetId: id,
+      });
   }
   const assets = await getAssets(out.map((o) => o.assetId));
   const byId = new Map(assets.map((a) => [a.id, a]));
-  const voiceAssets = await getAssets(chars.map((c) => c.refs["voice"]).filter((x): x is string => !!x));
+  const voiceAssets = await getAssets(
+    chars.map((c) => c.refs["voice"]).filter((x): x is string => !!x),
+  );
   const vById = new Map(voiceAssets.map((a) => [a.id, a]));
   return {
-    refs: out.filter((o) => byId.has(o.assetId)).map((o) => ({ code: o.code, kind: o.kind, name: o.name, view: o.view, asset: byId.get(o.assetId)! })),
+    refs: out
+      .filter((o) => byId.has(o.assetId))
+      .map((o) => ({
+        code: o.code,
+        kind: o.kind,
+        name: o.name,
+        view: o.view,
+        asset: byId.get(o.assetId)!,
+      })),
     voices: chars
-      .filter((c) => shot.dialogue.some((d) => d.speaker === c.code) && c.refs["voice"] && vById.has(c.refs["voice"]))
+      .filter(
+        (c) =>
+          shot.dialogue.some((d) => d.speaker === c.code) &&
+          c.refs["voice"] &&
+          vById.has(c.refs["voice"]),
+      )
       .map((c) => ({ code: c.code, name: c.name, asset: vById.get(c.refs["voice"]!)! })),
     characters: chars,
     sets,

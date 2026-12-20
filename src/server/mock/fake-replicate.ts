@@ -58,7 +58,9 @@ const LATENCY: [RegExp, number][] = [
   [/gemini|gpt|claude|llama/, 200],
 ];
 
-function familyOf(model: string): "video" | "image" | "llm" | "tts" | "music" | "whisper" | "unknown" {
+function familyOf(
+  model: string,
+): "video" | "image" | "llm" | "tts" | "music" | "whisper" | "unknown" {
   if (/seedance/.test(model)) return "video";
   if (/seedream/.test(model)) return "image";
   if (/whisper/.test(model)) return "whisper";
@@ -72,17 +74,35 @@ function hash(s: string): string {
   return createHash("sha256").update(s).digest("hex");
 }
 
-const FONT = ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/freefont/FreeSansBold.ttf"].find((f) => existsSync(f));
+const FONT = [
+  "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+  "/usr/share/fonts/truetype/freefont/FreeSansBold.ttf",
+].find((f) => existsSync(f));
 
 function esc(text: string): string {
-  return text.replace(/\\/g, "").replace(/:/g, "\\:").replace(/'/g, "’").replace(/%/g, "\\%").replace(/,/g, "\\,");
+  return text
+    .replace(/\\/g, "")
+    .replace(/:/g, "\\:")
+    .replace(/'/g, "’")
+    .replace(/%/g, "\\%")
+    .replace(/,/g, "\\,");
 }
 
 function dims(input: Record<string, unknown>, defaults: [number, number]): [number, number] {
   const res = String(input["resolution"] ?? "");
-  const base = res === "480p" ? 480 : res === "1080p" || res === "4k" ? 1080 : res === "720p" ? 720 : defaults[0];
+  const base =
+    res === "480p"
+      ? 480
+      : res === "1080p" || res === "4k"
+        ? 1080
+        : res === "720p"
+          ? 720
+          : defaults[0];
   const ar = String(input["aspect_ratio"] ?? "9:16");
-  const [a, b] = ar === "adaptive" || !ar.includes(":") ? [9, 16] : ar.split(":").map(Number) as [number, number];
+  const [a, b] =
+    ar === "adaptive" || !ar.includes(":")
+      ? [9, 16]
+      : (ar.split(":").map(Number) as [number, number]);
   if (a <= b) return [base - (base % 2), Math.round((base * b) / a / 2) * 2];
   return [Math.round((base * a) / b / 2) * 2, base - (base % 2)];
 }
@@ -94,16 +114,26 @@ export async function startFakeReplicate(opts: FakeReplicateOptions): Promise<Fa
   await fs.mkdir(filesDir, { recursive: true });
   await fs.mkdir(outDir, { recursive: true });
   const statePath = path.join(root, "state.json");
-  const secret = opts.webhookSecret ?? `whsec_${randomBytes(24).toString("base64")}`;
+  // Persist the signing secret so a restarted mock keeps validating with the web app's cached copy.
+  const secretPath = path.join(root, "webhook-secret.txt");
+  const secret =
+    opts.webhookSecret ??
+    (await fs.readFile(secretPath, "utf8").catch(() => undefined))?.trim() ??
+    `whsec_${randomBytes(24).toString("base64")}`;
+  await fs.writeFile(secretPath, secret);
   const scale = opts.latencyScale ?? Number(process.env["MOCK_LATENCY_SCALE"] ?? 1);
-  const failEvery = opts.failFirstRenderEvery ?? Number(process.env["MOCK_FAIL_FIRST_RENDER_EVERY"] ?? 0);
+  const failEvery =
+    opts.failFirstRenderEvery ?? Number(process.env["MOCK_FAIL_FIRST_RENDER_EVERY"] ?? 0);
   const preds = new Map<string, MockPrediction>();
   const files = new Map<string, { path: string; mime: string }>();
   const seenRenderPrompts = new Map<string, number>();
   let created = 0;
   const byModel: Record<string, number> = {};
   try {
-    const saved = JSON.parse(await fs.readFile(statePath, "utf8")) as { preds: MockPrediction[]; files: [string, { path: string; mime: string }][] };
+    const saved = JSON.parse(await fs.readFile(statePath, "utf8")) as {
+      preds: MockPrediction[];
+      files: [string, { path: string; mime: string }][];
+    };
     for (const p of saved.preds) preds.set(p.id, p);
     for (const [k, v] of saved.files) files.set(k, v);
   } catch {
@@ -111,7 +141,14 @@ export async function startFakeReplicate(opts: FakeReplicateOptions): Promise<Fa
   }
   let saving = Promise.resolve();
   const persist = () => {
-    saving = saving.then(() => fs.writeFile(statePath, JSON.stringify({ preds: [...preds.values()], files: [...files.entries()] })).catch(() => undefined));
+    saving = saving.then(() =>
+      fs
+        .writeFile(
+          statePath,
+          JSON.stringify({ preds: [...preds.values()], files: [...files.entries()] }),
+        )
+        .catch(() => undefined),
+    );
     return saving;
   };
   let base = `http://127.0.0.1:${opts.port}`;
@@ -139,7 +176,11 @@ export async function startFakeReplicate(opts: FakeReplicateOptions): Promise<Fa
       const json = JSON.stringify(fakeLlm(task, prompt, ctx, seed));
       // Stream-style output: array of string chunks, like Gemini on Replicate.
       p.output = json.match(/[\s\S]{1,400}/g) ?? [json];
-      p.metrics = { input_token_count: Math.ceil(prompt.length / 4), output_token_count: Math.ceil(json.length / 4), predict_time: 0.2 };
+      p.metrics = {
+        input_token_count: Math.ceil(prompt.length / 4),
+        output_token_count: Math.ceil(json.length / 4),
+        predict_time: 0.2,
+      };
       return;
     }
     if (fam === "video") {
@@ -148,15 +189,20 @@ export async function startFakeReplicate(opts: FakeReplicateOptions): Promise<Fa
         const key = hash(prompt.replace(/CORRECTIONS FROM REVIEW:[\s\S]*?\n\n/, "")).slice(0, 12);
         const n = seenRenderPrompts.get(key) ?? 0;
         seenRenderPrompts.set(key, n + 1);
-        if (n === 0 && parseInt(key.slice(0, 6), 16) % failEvery === 0) throw new Error("E005: mock content filter rejected the request");
+        if (n === 0 && parseInt(key.slice(0, 6), 16) % failEvery === 0)
+          throw new Error("E005: mock content filter rejected the request");
       }
       const duration = Math.max(1, Number(p.input["duration"] ?? 5));
-      let [w, h] = dims(p.input, [720, 1280]);
+      const [w0, h] = dims(p.input, [720, 1280]);
+      let w = w0;
       const shot = prompt.match(/SHOT ([A-Z0-9_]+)/)?.[1] ?? "SHOT";
       const action = (prompt.match(/ACTION: ([^\n]+)/)?.[1] ?? "").slice(0, 60);
       const out = path.join(outDir, `${id}.mp4`);
       const args: string[] = [];
-      const firstFrame = typeof p.input["image"] === "string" ? await localFileFor(p.input["image"] as string) : undefined;
+      const firstFrame =
+        typeof p.input["image"] === "string"
+          ? await localFileFor(p.input["image"] as string)
+          : undefined;
       const refs = (p.input["reference_images"] as string[] | undefined) ?? [];
       const refFile = refs.length ? await localFileFor(refs[0]!) : undefined;
       let vsrc: string;
@@ -172,7 +218,14 @@ export async function startFakeReplicate(opts: FakeReplicateOptions): Promise<Fa
         vsrc = `[0:v]scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},boxblur=6,eq=brightness=-0.08,zoompan=z='min(zoom+0.001,1.1)':d=1:s=${w}x${h}:fps=24,format=yuv420p[bg]`;
       } else {
         const hue = parseInt(seed.slice(0, 2), 16) * 1.4;
-        args.push("-f", "lavfi", "-t", String(duration), "-i", `gradients=s=${w}x${h}:r=24:speed=0.02:c0=0x${seed.slice(0, 6)}:c1=0x${seed.slice(6, 12)}:seed=${parseInt(seed.slice(0, 6), 16)}`);
+        args.push(
+          "-f",
+          "lavfi",
+          "-t",
+          String(duration),
+          "-i",
+          `gradients=s=${w}x${h}:r=24:speed=0.02:c0=0x${seed.slice(0, 6)}:c1=0x${seed.slice(6, 12)}:seed=${parseInt(seed.slice(0, 6), 16)}`,
+        );
         vsrc = `[0:v]hue=h=${hue.toFixed(0)},format=yuv420p[bg]`;
       }
       const draw = FONT
@@ -181,29 +234,93 @@ export async function startFakeReplicate(opts: FakeReplicateOptions): Promise<Fa
       const filters = [`${vsrc}`, `[bg]null${draw}[v]`];
       const wantAudio = p.input["generate_audio"] !== false;
       if (wantAudio) {
-        const cues = [...prompt.matchAll(/(\d+(?:\.\d+)?)s–(\d+(?:\.\d+)?)s/g)].map((m) => [Number(m[1]), Number(m[2])] as const);
-        const voice = cues.length ? cues.map(([s, e]) => `between(t,${s},${e})*0.35*sin(2*PI*(180+40*sin(2*PI*3*t))*t)`).join("+") : "0";
-        args.push("-f", "lavfi", "-t", String(duration), "-i", `aevalsrc='${voice}+0.01*sin(2*PI*60*t)':s=48000:c=stereo`);
+        const cues = [...prompt.matchAll(/(\d+(?:\.\d+)?)s–(\d+(?:\.\d+)?)s/g)].map(
+          (m) => [Number(m[1]), Number(m[2])] as const,
+        );
+        const voice = cues.length
+          ? cues
+              .map(([s, e]) => `between(t,${s},${e})*0.35*sin(2*PI*(180+40*sin(2*PI*3*t))*t)`)
+              .join("+")
+          : "0";
+        args.push(
+          "-f",
+          "lavfi",
+          "-t",
+          String(duration),
+          "-i",
+          `aevalsrc='${voice}+0.01*sin(2*PI*60*t)':s=48000:c=stereo`,
+        );
         filters.push(`[1:a]anull[a]`);
       }
-      await ffmpeg([...args, "-filter_complex", filters.join(";"), "-map", "[v]", ...(wantAudio ? ["-map", "[a]", "-c:a", "aac", "-b:a", "128k"] : []), "-t", String(duration), "-r", "24", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "30", "-pix_fmt", "yuv420p", out]);
+      await ffmpeg([
+        ...args,
+        "-filter_complex",
+        filters.join(";"),
+        "-map",
+        "[v]",
+        ...(wantAudio ? ["-map", "[a]", "-c:a", "aac", "-b:a", "128k"] : []),
+        "-t",
+        String(duration),
+        "-r",
+        "24",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "ultrafast",
+        "-crf",
+        "30",
+        "-pix_fmt",
+        "yuv420p",
+        out,
+      ]);
       p.output = `${base}/out/${id}.mp4`;
       p.metrics = { predict_time: 2.5, video_output_duration_seconds: duration };
       return;
     }
     if (fam === "image") {
       const ar = String(p.input["aspect_ratio"] ?? "1:1");
-      const [w, h] = ar === "9:16" ? [720, 1280] : ar === "3:4" ? [768, 1024] : ar === "16:9" ? [1280, 720] : [1024, 1024];
+      const [w, h] =
+        ar === "9:16"
+          ? [720, 1280]
+          : ar === "3:4"
+            ? [768, 1024]
+            : ar === "16:9"
+              ? [1280, 720]
+              : [1024, 1024];
       const prompt = String(p.input["prompt"] ?? "");
       const label = prompt.split(/[.:]/)[0]!.slice(0, 48);
       const refs = (p.input["image_input"] as string[] | undefined) ?? [];
       const refFile = refs.length ? await localFileFor(refs[0]!) : undefined;
       const out = path.join(outDir, `${id}.jpg`);
-      const draw = FONT ? `,drawtext=fontfile=${FONT}:text='${esc(label)}':x=(w-tw)/2:y=h*0.88:fontsize=${Math.round(h / 34)}:fontcolor=white:borderw=3` : "";
+      const draw = FONT
+        ? `,drawtext=fontfile=${FONT}:text='${esc(label)}':x=(w-tw)/2:y=h*0.88:fontsize=${Math.round(h / 34)}:fontcolor=white:borderw=3`
+        : "";
       if (refFile) {
-        await ffmpeg(["-i", refFile, "-vf", `scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},eq=saturation=1.1${draw}`, "-frames:v", "1", "-q:v", "3", out]);
+        await ffmpeg([
+          "-i",
+          refFile,
+          "-vf",
+          `scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},eq=saturation=1.1${draw}`,
+          "-frames:v",
+          "1",
+          "-q:v",
+          "3",
+          out,
+        ]);
       } else {
-        await ffmpeg(["-f", "lavfi", "-i", `gradients=s=${w}x${h}:c0=0x${seed.slice(0, 6)}:c1=0x${seed.slice(6, 12)}:seed=1`, "-vf", `format=yuv420p${draw}`, "-frames:v", "1", "-q:v", "3", out]);
+        await ffmpeg([
+          "-f",
+          "lavfi",
+          "-i",
+          `gradients=s=${w}x${h}:c0=0x${seed.slice(0, 6)}:c1=0x${seed.slice(6, 12)}:seed=1`,
+          "-vf",
+          `format=yuv420p${draw}`,
+          "-frames:v",
+          "1",
+          "-q:v",
+          "3",
+          out,
+        ]);
       }
       p.output = [`${base}/out/${id}.jpg`];
       p.metrics = { predict_time: 0.5, image_output_count: 1 };
@@ -215,7 +332,21 @@ export async function startFakeReplicate(opts: FakeReplicateOptions): Promise<Fa
       const dur = Math.max(0.8, words / 2.6);
       const f = 150 + (parseInt(hash(String(p.input["voice_id"] ?? "v")).slice(0, 2), 16) % 120);
       const out = path.join(outDir, `${id}.mp3`);
-      await ffmpeg(["-f", "lavfi", "-t", dur.toFixed(2), "-i", `aevalsrc='0.4*sin(2*PI*(${f}+30*sin(2*PI*4*t))*t)*(0.6+0.4*sin(2*PI*2.5*t))':s=44100`, "-metadata", `comment=${text.slice(0, 200)}`, "-c:a", "libmp3lame", "-b:a", "96k", out]);
+      await ffmpeg([
+        "-f",
+        "lavfi",
+        "-t",
+        dur.toFixed(2),
+        "-i",
+        `aevalsrc='0.4*sin(2*PI*(${f}+30*sin(2*PI*4*t))*t)*(0.6+0.4*sin(2*PI*2.5*t))':s=44100`,
+        "-metadata",
+        `comment=${text.slice(0, 200)}`,
+        "-c:a",
+        "libmp3lame",
+        "-b:a",
+        "96k",
+        out,
+      ]);
       p.output = `${base}/out/${id}.mp3`;
       p.metrics = { predict_time: 0.3 };
       return;
@@ -224,8 +355,22 @@ export async function startFakeReplicate(opts: FakeReplicateOptions): Promise<Fa
       const dur = Math.max(1, Number(p.input["duration"] ?? 30));
       const out = path.join(outDir, `${id}.mp3`);
       const short = dur <= 4;
-      const expr = short ? `0.5*sin(2*PI*(900-700*t/${dur})*t)*exp(-2*t)` : `0.12*sin(2*PI*261.6*t)*(0.6+0.4*sin(2*PI*0.5*t))+0.09*sin(2*PI*329.6*t)+0.07*sin(2*PI*392*t)*(0.5+0.5*sin(2*PI*3*t))`;
-      await ffmpeg(["-f", "lavfi", "-t", String(dur), "-i", `aevalsrc='${expr}':s=44100:c=stereo`, "-c:a", "libmp3lame", "-b:a", "128k", out]);
+      const expr = short
+        ? `0.5*sin(2*PI*(900-700*t/${dur})*t)*exp(-2*t)`
+        : `0.12*sin(2*PI*261.6*t)*(0.6+0.4*sin(2*PI*0.5*t))+0.09*sin(2*PI*329.6*t)+0.07*sin(2*PI*392*t)*(0.5+0.5*sin(2*PI*3*t))`;
+      await ffmpeg([
+        "-f",
+        "lavfi",
+        "-t",
+        String(dur),
+        "-i",
+        `aevalsrc='${expr}':s=44100:c=stereo`,
+        "-c:a",
+        "libmp3lame",
+        "-b:a",
+        "128k",
+        out,
+      ]);
       p.output = `${base}/out/${id}.mp3`;
       p.metrics = { predict_time: 0.6 };
       return;
@@ -236,7 +381,17 @@ export async function startFakeReplicate(opts: FakeReplicateOptions): Promise<Fa
       const segments: { id: number; start: number; end: number; text: string }[] = [];
       if (local) {
         const pr = await probe(local);
-        const { stderr } = await run("ffmpeg", ["-hide_banner", "-nostdin", "-i", local, "-af", "silencedetect=n=-30dB:d=0.25", "-f", "null", "-"]);
+        const { stderr } = await run("ffmpeg", [
+          "-hide_banner",
+          "-nostdin",
+          "-i",
+          local,
+          "-af",
+          "silencedetect=n=-30dB:d=0.25",
+          "-f",
+          "null",
+          "-",
+        ]);
         const starts = [...stderr.matchAll(/silence_start: ([0-9.]+)/g)].map((m) => Number(m[1]));
         const ends = [...stderr.matchAll(/silence_end: ([0-9.]+)/g)].map((m) => Number(m[1]));
         let cursor = 0;
@@ -246,9 +401,23 @@ export async function startFakeReplicate(opts: FakeReplicateOptions): Promise<Fa
           cursor = ends[i] ?? pr.duration;
         }
         if (pr.duration - cursor > 0.3) speech.push([cursor, pr.duration]);
-        speech.forEach(([s, e], i) => segments.push({ id: i, start: Number(s.toFixed(2)), end: Number(e.toFixed(2)), text: "[speech]" }));
+        speech.forEach(([s, e], i) =>
+          segments.push({
+            id: i,
+            start: Number(s.toFixed(2)),
+            end: Number(e.toFixed(2)),
+            text: "[speech]",
+          }),
+        );
       }
-      p.output = { detected_language: "english", transcription: segments.map((s) => s.text).join(" "), segments, translation: null, txt_file: null, srt_file: null };
+      p.output = {
+        detected_language: "english",
+        transcription: segments.map((s) => s.text).join(" "),
+        segments,
+        translation: null,
+        txt_file: null,
+        srt_file: null,
+      };
       p.metrics = { predict_time: 0.3 };
       return;
     }
@@ -286,21 +455,36 @@ export async function startFakeReplicate(opts: FakeReplicateOptions): Promise<Fa
     const ts = String(Math.floor(Date.now() / 1000));
     await fetch(p.webhook!, {
       method: "POST",
-      headers: { "content-type": "application/json", "webhook-id": wid, "webhook-timestamp": ts, "webhook-signature": signWebhook(secret, wid, ts, body) },
+      headers: {
+        "content-type": "application/json",
+        "webhook-id": wid,
+        "webhook-timestamp": ts,
+        "webhook-signature": signWebhook(secret, wid, ts, body),
+      },
       body,
     });
   }
 
   function view(p: MockPrediction) {
     const { ready_at: _r, webhook: _w, ...rest } = p;
-    return { ...rest, logs: "", urls: { get: `${base}/v1/predictions/${p.id}`, cancel: `${base}/v1/predictions/${p.id}/cancel` } };
+    return {
+      ...rest,
+      logs: "",
+      urls: {
+        get: `${base}/v1/predictions/${p.id}`,
+        cancel: `${base}/v1/predictions/${p.id}/cancel`,
+      },
+    };
   }
 
   function arm(p: MockPrediction) {
-    const t = setTimeout(() => {
-      timers.delete(t);
-      void complete(p);
-    }, Math.max(0, p.ready_at - Date.now()));
+    const t = setTimeout(
+      () => {
+        timers.delete(t);
+        void complete(p);
+      },
+      Math.max(0, p.ready_at - Date.now()),
+    );
     timers.add(t);
   }
   for (const p of preds.values()) if (p.status === "starting" || p.status === "processing") arm(p);
@@ -335,7 +519,12 @@ export async function startFakeReplicate(opts: FakeReplicateOptions): Promise<Fa
         return send(res, 200, {
           owner: parts[2],
           name: parts[3],
-          latest_version: { id: `mock-${hash(fx.model).slice(0, 16)}`, openapi_schema: { components: { schemas: { Input: fx.input_schema, Output: fx.output_schema } } } },
+          latest_version: {
+            id: `mock-${hash(fx.model).slice(0, 16)}`,
+            openapi_schema: {
+              components: { schemas: { Input: fx.input_schema, Output: fx.output_schema } },
+            },
+          },
         });
       }
       // POST /v1/models/{owner}/{name}/predictions
@@ -343,10 +532,18 @@ export async function startFakeReplicate(opts: FakeReplicateOptions): Promise<Fa
         const model = `${parts[2]}/${parts[3]}`;
         const fx = fixtureFor(model);
         if (!fx) return send(res, 404, { detail: "Model not found" });
-        const body = JSON.parse((await readBody(req)).toString() || "{}") as { input?: Record<string, unknown>; webhook?: string };
+        const body = JSON.parse((await readBody(req)).toString() || "{}") as {
+          input?: Record<string, unknown>;
+          webhook?: string;
+        };
         const props = (fx.input_schema as { properties: Record<string, unknown> }).properties;
         const unknown = Object.keys(body.input ?? {}).filter((k) => !(k in props));
-        if (unknown.length) return send(res, 422, { detail: [{ loc: ["body", "input", unknown[0]], msg: "unexpected input", type: "value_error" }] });
+        if (unknown.length)
+          return send(res, 422, {
+            detail: [
+              { loc: ["body", "input", unknown[0]], msg: "unexpected input", type: "value_error" },
+            ],
+          });
         const lat = (LATENCY.find(([re]) => re.test(model))?.[1] ?? 300) * scale;
         const p: MockPrediction = {
           id: randomBytes(13).toString("hex").slice(0, 26),
@@ -373,7 +570,11 @@ export async function startFakeReplicate(opts: FakeReplicateOptions): Promise<Fa
         const all = [...preds.values()].sort((a, b) => b.created_at.localeCompare(a.created_at));
         const cursor = Number(url.searchParams.get("cursor") ?? 0);
         const page = all.slice(cursor, cursor + 100);
-        return send(res, 200, { next: cursor + 100 < all.length ? `${base}/v1/predictions?cursor=${cursor + 100}` : null, previous: null, results: page.map(view) });
+        return send(res, 200, {
+          next: cursor + 100 < all.length ? `${base}/v1/predictions?cursor=${cursor + 100}` : null,
+          previous: null,
+          results: page.map(view),
+        });
       }
       if (req.method === "GET" && parts[1] === "predictions" && parts[2]) {
         const p = preds.get(parts[2]);
@@ -393,7 +594,11 @@ export async function startFakeReplicate(opts: FakeReplicateOptions): Promise<Fa
       }
       if (req.method === "POST" && parts[1] === "files") {
         const raw = await readBody(req);
-        const form = await new Request(`${base}/v1/files`, { method: "POST", headers: { "content-type": String(req.headers["content-type"]) }, body: new Uint8Array(raw) }).formData();
+        const form = await new Request(`${base}/v1/files`, {
+          method: "POST",
+          headers: { "content-type": String(req.headers["content-type"]) },
+          body: new Uint8Array(raw),
+        }).formData();
         const content = form.get("content");
         if (!(content instanceof Blob)) return send(res, 400, { detail: "content missing" });
         const id = randomBytes(12).toString("hex");
@@ -402,7 +607,13 @@ export async function startFakeReplicate(opts: FakeReplicateOptions): Promise<Fa
         await fs.writeFile(dest, Buffer.from(await content.arrayBuffer()));
         files.set(id, { path: dest, mime: content.type });
         await persist();
-        return send(res, 201, { id, name, content_type: content.type, size: content.size, urls: { get: `${base}/v1/files/${id}/download` } });
+        return send(res, 201, {
+          id,
+          name,
+          content_type: content.type,
+          size: content.size,
+          urls: { get: `${base}/v1/files/${id}/download` },
+        });
       }
       if (req.method === "GET" && parts[1] === "files" && parts[3] === "download") {
         const f = files.get(parts[2]!);

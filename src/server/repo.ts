@@ -1,4 +1,11 @@
-import type { CharacterProfile, ProductionBible, Screenplay, SetElementProfile, Shot, Storyboard } from "@/domain/schemas";
+import type {
+  CharacterProfile,
+  ProductionBible,
+  Screenplay,
+  SetElementProfile,
+  Shot,
+  Storyboard,
+} from "@/domain/schemas";
 import type { MovieParams } from "@/domain/settings";
 
 import { db, json } from "./db/client";
@@ -48,7 +55,13 @@ export interface MovieEdit {
     musicEnabled?: boolean;
   };
   subtitles?: {
-    cues: { index: number; start: number; end: number; speaker: string; texts: Record<string, string> }[];
+    cues: {
+      index: number;
+      start: number;
+      end: number;
+      speaker: string;
+      texts: Record<string, string>;
+    }[];
     aligned?: boolean;
     edited?: boolean;
   };
@@ -89,7 +102,15 @@ export interface ShotRow {
   order_index: number;
   spec: Shot;
   spec_version: number;
-  status: "pending" | "rendering" | "reviewing" | "retrying" | "approved" | "flagged" | "failed" | "canceled";
+  status:
+    | "pending"
+    | "rendering"
+    | "reviewing"
+    | "retrying"
+    | "approved"
+    | "flagged"
+    | "failed"
+    | "canceled";
   attempts: number;
   best_take_id: string | null;
   qc_score: number | null;
@@ -119,7 +140,9 @@ export async function getOrCreateDefaultUniverse(): Promise<UniverseRow> {
   const sql = await db();
   const [u] = await sql<UniverseRow[]>`select * from universes order by created_at asc limit 1`;
   if (u) return u;
-  const [created] = await sql<UniverseRow[]>`insert into universes (name) values ('Main Universe') returning *`;
+  const [created] = await sql<
+    UniverseRow[]
+  >`insert into universes (name) values ('Main Universe') returning *`;
   return created!;
 }
 
@@ -135,14 +158,19 @@ export async function getMovie(id: string): Promise<MovieRow | undefined> {
   return m;
 }
 
-export async function updateMovie(id: string, patch: Partial<Omit<MovieRow, "id">>): Promise<MovieRow> {
+export async function updateMovie(
+  id: string,
+  patch: Partial<Omit<MovieRow, "id">>,
+): Promise<MovieRow> {
   const sql = await db();
   const sets: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(patch)) {
     sets[k] = v !== null && typeof v === "object" && !(v instanceof Date) ? json(v) : v;
   }
   sets["updated_at"] = new Date();
-  const [m] = await sql<MovieRow[]>`update movies set ${sql(sets as never)} where id = ${id} returning *`;
+  const [m] = await sql<
+    MovieRow[]
+  >`update movies set ${sql(sets as never)} where id = ${id} returning *`;
   return m!;
 }
 
@@ -153,25 +181,40 @@ export async function setStage(movieId: string, stage: string, progress = 0): Pr
 
 export async function listCharacters(universeId: string): Promise<CharacterRow[]> {
   const sql = await db();
-  return sql<CharacterRow[]>`select * from characters where universe_id = ${universeId} order by created_at`;
+  return sql<
+    CharacterRow[]
+  >`select * from characters where universe_id = ${universeId} order by created_at`;
 }
 
 export async function listSetElements(universeId: string): Promise<SetElementRow[]> {
   const sql = await db();
-  return sql<SetElementRow[]>`select * from set_elements where universe_id = ${universeId} order by created_at`;
+  return sql<
+    SetElementRow[]
+  >`select * from set_elements where universe_id = ${universeId} order by created_at`;
 }
 
-export async function upsertCharacter(universeId: string, profile: CharacterProfile, sourceAssetIds: string[]): Promise<CharacterRow> {
+export async function upsertCharacter(
+  universeId: string,
+  profile: CharacterProfile,
+  sourceAssetIds: string[],
+): Promise<CharacterRow> {
   const sql = await db();
-  const [existing] = await sql<CharacterRow[]>`select * from characters where universe_id = ${universeId} and code = ${profile.code}`;
+  const [existing] = await sql<
+    CharacterRow[]
+  >`select * from characters where universe_id = ${universeId} and code = ${profile.code}`;
   if (existing) {
     const refs = { ...existing.refs };
     sourceAssetIds.forEach((id, i) => {
-      if (!Object.values(refs).includes(id)) refs[`source_${Object.keys(refs).filter((k) => k.startsWith("source")).length + i}`] = id;
+      if (!Object.values(refs).includes(id))
+        refs[`source_${Object.keys(refs).filter((k) => k.startsWith("source")).length + i}`] = id;
     });
     // Approved profiles are locked; otherwise merge new observations.
-    const nextProfile = existing.approved ? existing.profile : { ...existing.profile, ...profile, voice: { ...existing.profile.voice, ...profile.voice } };
-    const [row] = await sql<CharacterRow[]>`update characters set profile = ${json(nextProfile)}, refs = ${json(refs)}, updated_at = now() where id = ${existing.id} returning *`;
+    const nextProfile = existing.approved
+      ? existing.profile
+      : { ...existing.profile, ...profile, voice: { ...existing.profile.voice, ...profile.voice } };
+    const [row] = await sql<
+      CharacterRow[]
+    >`update characters set profile = ${json(nextProfile)}, refs = ${json(refs)}, updated_at = now() where id = ${existing.id} returning *`;
     return row!;
   }
   const refs: Record<string, string> = {};
@@ -182,16 +225,24 @@ export async function upsertCharacter(universeId: string, profile: CharacterProf
   return row!;
 }
 
-export async function upsertSetElement(universeId: string, profile: SetElementProfile, sourceAssetIds: string[]): Promise<SetElementRow> {
+export async function upsertSetElement(
+  universeId: string,
+  profile: SetElementProfile,
+  sourceAssetIds: string[],
+): Promise<SetElementRow> {
   const sql = await db();
-  const [existing] = await sql<SetElementRow[]>`select * from set_elements where universe_id = ${universeId} and code = ${profile.code}`;
+  const [existing] = await sql<
+    SetElementRow[]
+  >`select * from set_elements where universe_id = ${universeId} and code = ${profile.code}`;
   if (existing) {
     const refs = { ...existing.refs };
     sourceAssetIds.forEach((id, i) => {
       if (!Object.values(refs).includes(id)) refs[`source_${Object.keys(refs).length + i}`] = id;
     });
     const nextProfile = existing.approved ? existing.profile : { ...existing.profile, ...profile };
-    const [row] = await sql<SetElementRow[]>`update set_elements set profile = ${json(nextProfile)}, refs = ${json(refs)}, updated_at = now() where id = ${existing.id} returning *`;
+    const [row] = await sql<
+      SetElementRow[]
+    >`update set_elements set profile = ${json(nextProfile)}, refs = ${json(refs)}, updated_at = now() where id = ${existing.id} returning *`;
     return row!;
   }
   const refs: Record<string, string> = {};

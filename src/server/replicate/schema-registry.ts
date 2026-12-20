@@ -55,13 +55,18 @@ function resolveEnums(schema: InputSchema, all: Record<string, unknown>): InputS
   return { properties: props, ...(schema.required ? { required: schema.required } : {}) };
 }
 
-export async function getModelSchema(model: string, opts: { forceRefresh?: boolean } = {}): Promise<ModelSchemaInfo> {
+export async function getModelSchema(
+  model: string,
+  opts: { forceRefresh?: boolean } = {},
+): Promise<ModelSchemaInfo> {
   const hit = memo.get(model);
   if (hit && !opts.forceRefresh && Date.now() - Date.parse(hit.fetchedAt) < TTL_MS) return hit;
   const sql = await db();
   const key = `schema:${model}`;
   if (!opts.forceRefresh) {
-    const [row] = await sql<{ value: ModelSchemaInfo; updated_at: Date }[]>`select value, updated_at from settings where key = ${key}`;
+    const [row] = await sql<
+      { value: ModelSchemaInfo; updated_at: Date }[]
+    >`select value, updated_at from settings where key = ${key}`;
     if (row && Date.now() - row.updated_at.getTime() < TTL_MS) {
       const info = { ...row.value, source: "cache" as const };
       memo.set(model, info);
@@ -70,7 +75,10 @@ export async function getModelSchema(model: string, opts: { forceRefresh?: boole
   }
   try {
     const m = await replicate().getModel(model);
-    const all = (m.latest_version?.openapi_schema?.components?.schemas ?? {}) as Record<string, unknown>;
+    const all = (m.latest_version?.openapi_schema?.components?.schemas ?? {}) as Record<
+      string,
+      unknown
+    >;
     const input = all["Input"] as InputSchema | undefined;
     if (!input?.properties) throw new Error(`Model ${model} exposes no input schema`);
     const info: ModelSchemaInfo = {
@@ -85,7 +93,9 @@ export async function getModelSchema(model: string, opts: { forceRefresh?: boole
     memo.set(model, info);
     return info;
   } catch (e) {
-    const [row] = await sql<{ value: ModelSchemaInfo }[]>`select value from settings where key = ${key}`;
+    const [row] = await sql<
+      { value: ModelSchemaInfo }[]
+    >`select value from settings where key = ${key}`;
     if (row) return { ...row.value, source: "cache" };
     const fx = fixtureFor(model);
     if (fx?.input_schema) {
@@ -117,7 +127,10 @@ export interface ValidationResult {
  * Validate (and conservatively clean) a model input against its live schema:
  * unknown keys are dropped, enums/ranges/types are checked. Errors block submission.
  */
-export function validateInput(schema: InputSchema, input: Record<string, unknown>): ValidationResult {
+export function validateInput(
+  schema: InputSchema,
+  input: Record<string, unknown>,
+): ValidationResult {
   const out: Record<string, unknown> = {};
   const dropped: string[] = [];
   const errors: string[] = [];
@@ -135,28 +148,36 @@ export function validateInput(schema: InputSchema, input: Record<string, unknown
       errors.push(`${k}=${JSON.stringify(v)} is not one of ${JSON.stringify(p.enum)}`);
       continue;
     }
-    if (p.type === "integer" && (typeof v !== "number" || !Number.isInteger(v))) errors.push(`${k} must be an integer`);
+    if (p.type === "integer" && (typeof v !== "number" || !Number.isInteger(v)))
+      errors.push(`${k} must be an integer`);
     if (p.type === "number" && typeof v !== "number") errors.push(`${k} must be a number`);
     if (p.type === "boolean" && typeof v !== "boolean") errors.push(`${k} must be a boolean`);
     if (p.type === "string" && typeof v !== "string") errors.push(`${k} must be a string`);
     if (p.type === "array" && !Array.isArray(v)) errors.push(`${k} must be an array`);
     if (typeof v === "number") {
-      if (p.minimum !== undefined && v < p.minimum) errors.push(`${k}=${v} is below minimum ${p.minimum}`);
-      if (p.maximum !== undefined && v > p.maximum) errors.push(`${k}=${v} is above maximum ${p.maximum}`);
+      if (p.minimum !== undefined && v < p.minimum)
+        errors.push(`${k}=${v} is below minimum ${p.minimum}`);
+      if (p.maximum !== undefined && v > p.maximum)
+        errors.push(`${k}=${v} is above maximum ${p.maximum}`);
     }
     if (Array.isArray(v)) {
       const lim = describedLimit(p.description);
-      if (lim.maxItems !== undefined && v.length > lim.maxItems) errors.push(`${k} has ${v.length} items; the model accepts up to ${lim.maxItems}`);
+      if (lim.maxItems !== undefined && v.length > lim.maxItems)
+        errors.push(`${k} has ${v.length} items; the model accepts up to ${lim.maxItems}`);
       if (v.length === 0) continue; // omit empty arrays
     }
     out[k] = v;
   }
-  for (const r of schema.required ?? []) if (!(r in out)) errors.push(`Missing required input "${r}"`);
+  for (const r of schema.required ?? [])
+    if (!(r in out)) errors.push(`Missing required input "${r}"`);
   return { input: out, dropped, errors };
 }
 
 /** Parse limits that Replicate only states in prose, e.g. "up to 30" / "combined duration max 30s". */
-export function describedLimit(description?: string): { maxItems?: number; maxTotalSeconds?: number } {
+export function describedLimit(description?: string): {
+  maxItems?: number;
+  maxTotalSeconds?: number;
+} {
   if (!description) return {};
   const r: { maxItems?: number; maxTotalSeconds?: number } = {};
   const items = description.match(/up to (\d+)/i) ?? description.match(/\((\d+)-(\d+) images?\)/i);

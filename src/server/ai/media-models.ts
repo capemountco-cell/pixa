@@ -16,7 +16,13 @@ interface CallBase {
 // ---------------------------------------------------------------------------
 
 export async function generateImage(
-  opts: CallBase & { model: string; prompt: string; refs: AssetRow[]; aspectRatio: string; role: string },
+  opts: CallBase & {
+    model: string;
+    prompt: string;
+    refs: AssetRow[];
+    aspectRatio: string;
+    role: string;
+  },
 ): Promise<AssetRow> {
   const info = await getModelSchema(opts.model);
   const p = info.input.properties;
@@ -58,8 +64,18 @@ export async function generateImage(
 // ---------------------------------------------------------------------------
 
 export const MINIMAX_VOICES = {
-  female: ["English_Graceful_Lady", "English_ConfidentWoman", "English_PlayfulGirl", "English_Wiselady"],
-  male: ["English_Deep-VoicedGentleman", "English_magnetic_voiced_man", "English_ManWithDeepVoice", "English_Trustworth_Man"],
+  female: [
+    "English_Graceful_Lady",
+    "English_ConfidentWoman",
+    "English_PlayfulGirl",
+    "English_Wiselady",
+  ],
+  male: [
+    "English_Deep-VoicedGentleman",
+    "English_magnetic_voiced_man",
+    "English_ManWithDeepVoice",
+    "English_Trustworth_Man",
+  ],
 };
 
 export async function synthesizeSpeech(
@@ -85,7 +101,8 @@ export async function synthesizeSpeech(
   const sampleKey = ["audio_prompt", "reference_audio", "speaker_audio"].find((k) => k in p);
   if (sampleKey && opts.voiceSample) input[sampleKey] = await providerUrl(opts.voiceSample);
   if ("audio_format" in p) input["audio_format"] = "mp3";
-  if ("sample_rate" in p && (p["sample_rate"]?.enum as number[] | undefined)?.includes(44100)) input["sample_rate"] = 44100;
+  if ("sample_rate" in p && (p["sample_rate"]?.enum as number[] | undefined)?.includes(44100))
+    input["sample_rate"] = 44100;
   const checked = validateInput(info.input, input);
   if (checked.errors.length) throw new Error(`Invalid speech input: ${checked.errors.join("; ")}`);
   const res = await runPrediction({
@@ -95,7 +112,11 @@ export async function synthesizeSpeech(
     universeId: opts.universeId ?? null,
     model: opts.model,
     input: checked.input,
-    estimate: await estimate(opts.model, { token_input_count: opts.text.length, character_input_count: opts.text.length, predict_time_seconds: 10 }),
+    estimate: await estimate(opts.model, {
+      token_input_count: opts.text.length,
+      character_input_count: opts.text.length,
+      predict_time_seconds: 10,
+    }),
     outputMode: "files",
     outputRole: opts.role,
     outputExt: ".mp3",
@@ -111,7 +132,13 @@ export async function synthesizeSpeech(
 // ---------------------------------------------------------------------------
 
 export async function generateAudioClip(
-  opts: CallBase & { model: string; prompt: string; seconds: number; role: string; negative?: string },
+  opts: CallBase & {
+    model: string;
+    prompt: string;
+    seconds: number;
+    role: string;
+    negative?: string;
+  },
 ): Promise<AssetRow> {
   const info = await getModelSchema(opts.model);
   const p = info.input.properties;
@@ -121,7 +148,8 @@ export async function generateAudioClip(
     input["duration"] = Math.max(1, Math.min(max, Math.ceil(opts.seconds)));
   }
   if ("negative_prompt" in p && opts.negative) input["negative_prompt"] = opts.negative;
-  if ("output_format" in p && (p["output_format"]?.enum as string[] | undefined)?.includes("mp3")) input["output_format"] = "mp3";
+  if ("output_format" in p && (p["output_format"]?.enum as string[] | undefined)?.includes("mp3"))
+    input["output_format"] = "mp3";
   if ("lyrics" in p) input["lyrics"] = "[instrumental]\n[intro]\n[outro]";
   const checked = validateInput(info.input, input);
   if (checked.errors.length) throw new Error(`Invalid audio input: ${checked.errors.join("; ")}`);
@@ -132,7 +160,11 @@ export async function generateAudioClip(
     universeId: opts.universeId ?? null,
     model: opts.model,
     input: checked.input,
-    estimate: await estimate(opts.model, { audio_output_count: 1, audio_output_duration_seconds: opts.seconds, predict_time_seconds: 30 }),
+    estimate: await estimate(opts.model, {
+      audio_output_count: 1,
+      audio_output_duration_seconds: opts.seconds,
+      predict_time_seconds: 30,
+    }),
     outputMode: "files",
     outputRole: opts.role,
     ...(opts.onWait ? { onWait: opts.onWait } : {}),
@@ -168,7 +200,9 @@ export async function transcribe(
     universeId: opts.universeId ?? null,
     model: opts.model,
     input: checked.input,
-    estimate: await estimate(opts.model, { predict_time_seconds: Math.max(10, (opts.audio.duration_s ?? 60) / 4) }),
+    estimate: await estimate(opts.model, {
+      predict_time_seconds: Math.max(10, (opts.audio.duration_s ?? 60) / 4),
+    }),
     outputMode: "text",
     ...(opts.onWait ? { onWait: opts.onWait } : {}),
   });
@@ -184,7 +218,10 @@ export async function transcribe(
     if (text) segs.push({ start, end, text });
   }
   return {
-    text: typeof raw?.["transcription"] === "string" ? (raw["transcription"] as string) : String(raw?.["text"] ?? res.text),
+    text:
+      typeof raw?.["transcription"] === "string"
+        ? (raw["transcription"] as string)
+        : String(raw?.["text"] ?? res.text),
     language: String(raw?.["detected_language"] ?? opts.language ?? "unknown"),
     segments: segs,
   };

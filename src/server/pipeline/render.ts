@@ -10,8 +10,19 @@ import { buildRenderPlan, videoCapabilities, type RenderPlan } from "../ai/video
 import { assetPath, createAssetFromFile, getAsset, type AssetRow } from "../assets";
 import { db, json } from "../db/client";
 import { logEvent } from "../events";
-import { extractFrame, extractLastFrame, ffmpeg, technicalCheck, type TechCheck } from "../media/ffmpeg";
-import { BudgetExceededError, CanceledError, PredictionFailedError, runPrediction } from "../predictions";
+import {
+  extractFrame,
+  extractLastFrame,
+  ffmpeg,
+  technicalCheck,
+  type TechCheck,
+} from "../media/ffmpeg";
+import {
+  BudgetExceededError,
+  CanceledError,
+  PredictionFailedError,
+  runPrediction,
+} from "../predictions";
 import { estimate } from "../replicate/pricing";
 import { getModelSchema } from "../replicate/schema-registry";
 import { getMovie, getShot, listShots, listTakes, type MovieRow, type ShotRow } from "../repo";
@@ -20,7 +31,10 @@ import { shotReferences } from "./casting";
 import { QC_SYSTEM, DEFAULT_STYLE_DIRECTION } from "./prompts";
 
 export function videoModelFor(movie: MovieRow, settings: StudioSettings): string {
-  return movie.params.videoModel ?? (movie.params.quality === "draft" ? settings.models.videoDraft : settings.models.video);
+  return (
+    movie.params.videoModel ??
+    (movie.params.quality === "draft" ? settings.models.videoDraft : settings.models.video)
+  );
 }
 
 export class WaitForDependencyError extends Error {
@@ -46,7 +60,9 @@ async function previousLastFrame(movie: MovieRow, shot: ShotRow): Promise<AssetR
     throw new WaitForDependencyError(15_000);
   }
   const sql = await db();
-  const [take] = await sql<{ clip_asset_id: string }[]>`select clip_asset_id from takes where id = ${prev.best_take_id}`;
+  const [take] = await sql<
+    { clip_asset_id: string }[]
+  >`select clip_asset_id from takes where id = ${prev.best_take_id}`;
   const clip = take ? await getAsset(take.clip_asset_id) : undefined;
   if (!clip) return undefined;
   const cached = clip.meta["last_frame_asset_id"] as string | undefined;
@@ -54,13 +70,26 @@ async function previousLastFrame(movie: MovieRow, shot: ShotRow): Promise<AssetR
   const dir = await workDir("frames");
   const out = path.join(dir, `${clip.id}-last.png`);
   await extractLastFrame(await assetPath(clip), out);
-  const frame = await createAssetFromFile({ filePath: out, filename: `${prev.shot_key}-last.png`, role: "keyframe", movieId: movie.id, universeId: movie.universe_id, dedupe: true });
+  const frame = await createAssetFromFile({
+    filePath: out,
+    filename: `${prev.shot_key}-last.png`,
+    role: "keyframe",
+    movieId: movie.id,
+    universeId: movie.universe_id,
+    dedupe: true,
+  });
   await sql`update assets set meta = meta || ${json({ last_frame_asset_id: frame.id })} where id = ${clip.id}`;
   return frame;
 }
 
 /** For tts_lipsync: synthesise each line and lay it out on the shot's timeline. */
-async function buildDialogueTrack(movie: MovieRow, shot: ShotRow, settings: StudioSettings, voiceFor: (code: string) => { voiceId?: string }, onWait?: () => Promise<boolean | void>): Promise<AssetRow | undefined> {
+async function buildDialogueTrack(
+  movie: MovieRow,
+  shot: ShotRow,
+  settings: StudioSettings,
+  voiceFor: (code: string) => { voiceId?: string },
+  onWait?: () => Promise<boolean | void>,
+): Promise<AssetRow | undefined> {
   const spec = shot.spec;
   if (!spec.dialogue.length) return undefined;
   const lines: { asset: AssetRow; start: number }[] = [];
@@ -84,9 +113,28 @@ async function buildDialogueTrack(movie: MovieRow, shot: ShotRow, settings: Stud
   const inputs: string[] = [];
   for (const l of lines) inputs.push("-i", await assetPath(l.asset));
   const total = spec.edit_in + spec.edit_duration;
-  const parts = lines.map((l, i) => `[${i}:a]aresample=44100,adelay=${Math.round(l.start * 1000)}:all=1[d${i}]`).join(";");
-  await ffmpeg([...inputs, "-filter_complex", `${parts};${lines.map((_, i) => `[d${i}]`).join("")}amix=inputs=${lines.length}:normalize=0,apad,atrim=0:${total.toFixed(2)}[out]`, "-map", "[out]", "-c:a", "libmp3lame", "-b:a", "128k", out]);
-  const asset = await createAssetFromFile({ filePath: out, filename: path.basename(out), role: "dialogue", movieId: movie.id, universeId: movie.universe_id });
+  const parts = lines
+    .map((l, i) => `[${i}:a]aresample=44100,adelay=${Math.round(l.start * 1000)}:all=1[d${i}]`)
+    .join(";");
+  await ffmpeg([
+    ...inputs,
+    "-filter_complex",
+    `${parts};${lines.map((_, i) => `[d${i}]`).join("")}amix=inputs=${lines.length}:normalize=0,apad,atrim=0:${total.toFixed(2)}[out]`,
+    "-map",
+    "[out]",
+    "-c:a",
+    "libmp3lame",
+    "-b:a",
+    "128k",
+    out,
+  ]);
+  const asset = await createAssetFromFile({
+    filePath: out,
+    filename: path.basename(out),
+    role: "dialogue",
+    movieId: movie.id,
+    universeId: movie.universe_id,
+  });
   await fs.rm(dir, { recursive: true, force: true });
   return asset;
 }
@@ -112,10 +160,14 @@ export async function reviewTake(opts: {
   const { shot, clip, settings } = opts;
   const tech = await technicalCheck(await assetPath(clip));
   const hard: string[] = [];
-  if (tech.duration < shot.spec.edit_in + shot.spec.edit_duration - 0.4) hard.push(`Clip is ${tech.duration.toFixed(1)}s, shorter than the ${(shot.spec.edit_in + shot.spec.edit_duration).toFixed(1)}s needed`);
+  if (tech.duration < shot.spec.edit_in + shot.spec.edit_duration - 0.4)
+    hard.push(
+      `Clip is ${tech.duration.toFixed(1)}s, shorter than the ${(shot.spec.edit_in + shot.spec.edit_duration).toFixed(1)}s needed`,
+    );
   if (tech.blackRatio > 0.3) hard.push(`${Math.round(tech.blackRatio * 100)}% black frames`);
   if (tech.frozenRatio > 0.6) hard.push(`${Math.round(tech.frozenRatio * 100)}% frozen frames`);
-  if (shot.spec.dialogue.length && (!tech.hasAudio || tech.silenceRatio > 0.95)) hard.push("Dialogue expected but the clip has no audible audio");
+  if (shot.spec.dialogue.length && (!tech.hasAudio || tech.silenceRatio > 0.95))
+    hard.push("Dialogue expected but the clip has no audible audio");
 
   const report = await generateJson({
     task: "qc_review",
@@ -140,19 +192,36 @@ export async function reviewTake(opts: {
     ...(opts.onWait ? { onWait: opts.onWait } : {}),
   });
   const s = report.scores;
-  const critical = Math.min(s.character_identity, s.face_consistency, s.visual_artifacts, s.no_unexpected_characters, s.action_performed);
-  let score = report.overall * 0.6 + (Object.values(s).reduce((a, b) => a + b, 0) / QC_CRITERIA.length) * 0.4;
+  const critical = Math.min(
+    s.character_identity,
+    s.face_consistency,
+    s.visual_artifacts,
+    s.no_unexpected_characters,
+    s.action_performed,
+  );
+  let score =
+    report.overall * 0.6 + (Object.values(s).reduce((a, b) => a + b, 0) / QC_CRITERIA.length) * 0.4;
   if (critical < 5) score = Math.min(score, critical + 1);
   if (hard.length) score = Math.min(score, 4);
   score = Math.round(score * 100) / 100;
-  return { report, tech, score, passed: hard.length === 0 && score >= settings.production.qcPassScore && critical >= 5, hardFailures: hard };
+  return {
+    report,
+    tech,
+    score,
+    passed: hard.length === 0 && score >= settings.production.qcPassScore && critical >= 5,
+    hardFailures: hard,
+  };
 }
 
 /**
  * Render one shot: generate, review, and regenerate failed takes within the retry
  * and cost budget. Keeps the best take. Fully resumable via deterministic purpose keys.
  */
-export async function renderShot(shotId: string, settings: StudioSettings, onWait?: () => Promise<boolean | void>): Promise<ShotRow> {
+export async function renderShot(
+  shotId: string,
+  settings: StudioSettings,
+  onWait?: () => Promise<boolean | void>,
+): Promise<ShotRow> {
   let shot = (await getShot(shotId))!;
   const movie = (await getMovie(shot.movie_id))!;
   if (movie.cancel_requested) throw new CanceledError();
@@ -160,14 +229,27 @@ export async function renderShot(shotId: string, settings: StudioSettings, onWai
   const schema = (await getModelSchema(model)).input;
   const caps = videoCapabilities(schema);
   const maxAttempts = 1 + (movie.params.maxRetriesPerShot ?? settings.production.maxRetriesPerShot);
-  const bible = (await (await db())<{ bible: { style?: { visual_style?: string; lighting?: string } } | null }[]>`select bible from universes where id = ${movie.universe_id}`)[0]?.bible;
-  const styleLine = [bible?.style?.visual_style ?? DEFAULT_STYLE_DIRECTION, bible?.style?.lighting].filter(Boolean).join(" ");
+  const bible = (
+    await (await db())<
+      { bible: { style?: { visual_style?: string; lighting?: string } } | null }[]
+    >`select bible from universes where id = ${movie.universe_id}`
+  )[0]?.bible;
+  const styleLine = [bible?.style?.visual_style ?? DEFAULT_STYLE_DIRECTION, bible?.style?.lighting]
+    .filter(Boolean)
+    .join(" ");
   const { refs, voices, characters } = await shotReferences(movie.universe_id, shot.spec);
   const audioMode = movie.params.audioMode ?? settings.production.audioMode;
 
   let extraDirections: string[] = [];
   // Resume: a take rendered before a restart but never reviewed gets reviewed now.
-  for (const t of (await listTakes(shot.id)).filter((x) => x.spec_version === shot.spec_version && x.clip_asset_id && x.score === null && x.passed === null && !x.qc)) {
+  for (const t of (await listTakes(shot.id)).filter(
+    (x) =>
+      x.spec_version === shot.spec_version &&
+      x.clip_asset_id &&
+      x.score === null &&
+      x.passed === null &&
+      !x.qc,
+  )) {
     const clip = (await getAsset(t.clip_asset_id!))!;
     const qc = await reviewTake({
       movie,
@@ -187,14 +269,27 @@ export async function renderShot(shotId: string, settings: StudioSettings, onWai
   const allTakes = await listTakes(shot.id);
   const existing = allTakes.filter((t) => t.spec_version === shot.spec_version);
   if (existing.some((t) => t.passed)) return pickBest(shot.id, settings);
-  const lastQc = existing.filter((t) => t.passed === false).pop()?.qc as { report?: QcReport; hardFailures?: string[] } | undefined;
-  if (lastQc) extraDirections = [...(lastQc.report?.prompt_fixes ?? []), ...(lastQc.hardFailures ?? [])].slice(0, 6);
+  const lastQc = existing.filter((t) => t.passed === false).pop()?.qc as
+    { report?: QcReport; hardFailures?: string[] } | undefined;
+  if (lastQc)
+    extraDirections = [
+      ...(lastQc.report?.prompt_fixes ?? []),
+      ...(lastQc.hardFailures ?? []),
+    ].slice(0, 6);
 
   const firstAttempt = (allTakes.at(-1)?.attempt ?? 0) + 1;
-  for (let versionAttempt = existing.length + 1, attempt = firstAttempt; versionAttempt <= maxAttempts; versionAttempt++, attempt++) {
+  for (
+    let versionAttempt = existing.length + 1, attempt = firstAttempt;
+    versionAttempt <= maxAttempts;
+    versionAttempt++, attempt++
+  ) {
     shot = (await getShot(shotId))!;
     if (shot.status === "approved") return shot;
-    await setShot(shot.id, { status: versionAttempt === 1 ? "rendering" : "retrying", attempts: shot.attempts + 1, error: null });
+    await setShot(shot.id, {
+      status: versionAttempt === 1 ? "rendering" : "retrying",
+      attempts: shot.attempts + 1,
+      error: null,
+    });
     const keyBase = `shot:${shot.id}:v${shot.spec_version}:a${attempt}`;
     let plan: RenderPlan;
     let clip: AssetRow;
@@ -226,10 +321,18 @@ export async function renderShot(shotId: string, settings: StudioSettings, onWai
       }
       const dialogueAudio =
         audioMode === "tts_lipsync" && caps.referenceAudios && mode === "reference"
-          ? await buildDialogueTrack(movie, shot, settings, (code) => {
-              const c = characters.find((x) => x.code === code);
-              return c?.profile.voice.tts_voice_id ? { voiceId: c.profile.voice.tts_voice_id } : {};
-            }, onWait)
+          ? await buildDialogueTrack(
+              movie,
+              shot,
+              settings,
+              (code) => {
+                const c = characters.find((x) => x.code === code);
+                return c?.profile.voice.tts_voice_id
+                  ? { voiceId: c.profile.voice.tts_voice_id }
+                  : {};
+              },
+              onWait,
+            )
           : undefined;
       plan = await buildRenderPlan({
         model,
@@ -247,8 +350,13 @@ export async function renderShot(shotId: string, settings: StudioSettings, onWai
         extraDirections,
         ...(attempt > 1 ? { seed: 1000 + attempt * 7919 + shot.order_index } : {}),
       });
-      for (const w of plan.warnings) await logEvent(movie.id, "rendering", `${shot.shot_key}: ${w}`, { level: "debug" });
-      const est = await estimate(model, { video_output_duration_seconds: plan.duration }, { resolution: plan.resolution, videoInput: plan.videoInput });
+      for (const w of plan.warnings)
+        await logEvent(movie.id, "rendering", `${shot.shot_key}: ${w}`, { level: "debug" });
+      const est = await estimate(
+        model,
+        { video_output_duration_seconds: plan.duration },
+        { resolution: plan.resolution, videoInput: plan.videoInput },
+      );
       const res = await runPrediction({
         purposeKey: `${keyBase}:render`,
         purpose: "render",
@@ -270,11 +378,24 @@ export async function renderShot(shotId: string, settings: StudioSettings, onWai
       if (!c) throw new Error("Render returned no video");
       clip = c;
     } catch (e) {
-      if (e instanceof BudgetExceededError || e instanceof CanceledError || e instanceof WaitForDependencyError) throw e;
+      if (
+        e instanceof BudgetExceededError ||
+        e instanceof CanceledError ||
+        e instanceof WaitForDependencyError
+      )
+        throw e;
       if (e instanceof PredictionFailedError) {
-        await logEvent(movie.id, "rendering", `${shot.shot_key} attempt ${attempt} failed: ${e.message}`, { level: "warn" });
+        await logEvent(
+          movie.id,
+          "rendering",
+          `${shot.shot_key} attempt ${attempt} failed: ${e.message}`,
+          { level: "warn" },
+        );
         await recordFailedTake(shot, attempt, e.prediction.id, String(e.message));
-        extraDirections = ["Keep the content tasteful and within platform guidelines", ...extraDirections].slice(0, 6);
+        extraDirections = [
+          "Keep the content tasteful and within platform guidelines",
+          ...extraDirections,
+        ].slice(0, 6);
         continue;
       }
       throw e;
@@ -283,8 +404,19 @@ export async function renderShot(shotId: string, settings: StudioSettings, onWai
     // Thumbnail
     const dir = await workDir("thumbs");
     const thumbPath = path.join(dir, `${clip.id}.jpg`);
-    await extractFrame(await assetPath(clip), Math.min((clip.duration_s ?? 2) * 0.4, shot.spec.edit_in + shot.spec.edit_duration / 2), thumbPath, 360);
-    const thumb = await createAssetFromFile({ filePath: thumbPath, filename: `${shot.shot_key}-a${attempt}.jpg`, role: "frame", movieId: movie.id, universeId: movie.universe_id });
+    await extractFrame(
+      await assetPath(clip),
+      Math.min((clip.duration_s ?? 2) * 0.4, shot.spec.edit_in + shot.spec.edit_duration / 2),
+      thumbPath,
+      360,
+    );
+    const thumb = await createAssetFromFile({
+      filePath: thumbPath,
+      filename: `${shot.shot_key}-a${attempt}.jpg`,
+      role: "frame",
+      movieId: movie.id,
+      universeId: movie.universe_id,
+    });
     const sql = await db();
     const [take] = await sql<{ id: string }[]>`
       insert into takes (shot_id, attempt, spec_version, prediction_id, clip_asset_id, thumbnail_asset_id, prompt, input_summary)
@@ -313,12 +445,34 @@ export async function renderShot(shotId: string, settings: StudioSettings, onWai
         await pickBest(shot.id, settings);
         throw e;
       }
-      await logEvent(movie.id, "reviewing", `${shot.shot_key}: QC review failed (${String(e)}); accepting take on technical checks`, { level: "warn" });
+      await logEvent(
+        movie.id,
+        "reviewing",
+        `${shot.shot_key}: QC review failed (${String(e)}); accepting take on technical checks`,
+        { level: "warn" },
+      );
       const tech = await technicalCheck(await assetPath(clip));
-      qc = { report: { scores: Object.fromEntries(QC_CRITERIA.map((c) => [c, 6])) as QcReport["scores"], overall: 6, issues: ["Automated review unavailable"], prompt_fixes: [], summary: "" }, tech, score: 6, passed: true, hardFailures: [] };
+      qc = {
+        report: {
+          scores: Object.fromEntries(QC_CRITERIA.map((c) => [c, 6])) as QcReport["scores"],
+          overall: 6,
+          issues: ["Automated review unavailable"],
+          prompt_fixes: [],
+          summary: "",
+        },
+        tech,
+        score: 6,
+        passed: true,
+        hardFailures: [],
+      };
     }
     await sql`update takes set qc = ${json(qc)}, score = ${qc.score}, passed = ${qc.passed} where id = ${take!.id}`;
-    await logEvent(movie.id, "reviewing", `${shot.shot_key} attempt ${attempt}: QC ${qc.score.toFixed(1)}/10 ${qc.passed ? "passed" : "failed"}${qc.hardFailures.length ? ` (${qc.hardFailures.join("; ")})` : ""}`, { level: qc.passed ? "info" : "warn", data: { issues: qc.report.issues } });
+    await logEvent(
+      movie.id,
+      "reviewing",
+      `${shot.shot_key} attempt ${attempt}: QC ${qc.score.toFixed(1)}/10 ${qc.passed ? "passed" : "failed"}${qc.hardFailures.length ? ` (${qc.hardFailures.join("; ")})` : ""}`,
+      { level: qc.passed ? "info" : "warn", data: { issues: qc.report.issues } },
+    );
     const best = await pickBest(shot.id, settings);
     if (qc.passed) return best;
     extraDirections = [...qc.report.prompt_fixes, ...qc.hardFailures].slice(0, 6);
@@ -331,7 +485,12 @@ export async function renderShot(shotId: string, settings: StudioSettings, onWai
   return final;
 }
 
-async function recordFailedTake(shot: ShotRow, attempt: number, predictionId: string, error: string): Promise<void> {
+async function recordFailedTake(
+  shot: ShotRow,
+  attempt: number,
+  predictionId: string,
+  error: string,
+): Promise<void> {
   const sql = await db();
   await sql`insert into takes (shot_id, attempt, spec_version, prediction_id, prompt, qc, score, passed)
             values (${shot.id}, ${attempt}, ${shot.spec_version}, ${predictionId}, '', ${json({ error })}, 0, false)
@@ -341,7 +500,9 @@ async function recordFailedTake(shot: ShotRow, attempt: number, predictionId: st
 /** Retain the best successful generation for the shot. */
 export async function pickBest(shotId: string, settings: StudioSettings): Promise<ShotRow> {
   const current = await getShot(shotId);
-  const takes = (await listTakes(shotId)).filter((t) => t.clip_asset_id && t.spec_version === current?.spec_version);
+  const takes = (await listTakes(shotId)).filter(
+    (t) => t.clip_asset_id && t.spec_version === current?.spec_version,
+  );
   const best = takes.sort((a, b) => (b.score ?? 0) - (a.score ?? 0) || b.attempt - a.attempt)[0];
   if (best) {
     const passed = !!best.passed || (best.score ?? 0) >= settings.production.qcPassScore;

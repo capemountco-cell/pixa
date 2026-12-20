@@ -64,8 +64,16 @@ export const LANGUAGES: { code: string; label: string }[] = [
 
 export const QUALITY_PRESETS = {
   draft: { label: "Draft", resolution: "480p", description: "Fast, cheap preview renders" },
-  standard: { label: "Standard", resolution: "720p", description: "Upscaled to 1080×1920 on export" },
-  premium: { label: "Premium", resolution: "4k", description: "Native 4K renders, downscaled to 1080×1920" },
+  standard: {
+    label: "Standard",
+    resolution: "720p",
+    description: "Upscaled to 1080×1920 on export",
+  },
+  premium: {
+    label: "Premium",
+    resolution: "4k",
+    description: "Native 4K renders, downscaled to 1080×1920",
+  },
 } as const;
 export type Quality = keyof typeof QUALITY_PRESETS;
 

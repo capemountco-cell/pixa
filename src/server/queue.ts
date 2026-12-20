@@ -22,8 +22,9 @@ export interface EnqueueOptions {
   movieId?: string | null;
   payload?: Record<string, unknown>;
   /**
-   * Jobs with the same dedupe key are coalesced: if an unfinished job exists it is
-   * left alone (and re-armed to run now); a finished one is reset to queued.
+   * Jobs with the same dedupe key are coalesced: a queued job is re-armed, a
+   * finished one is reset to queued, and a running one is flagged to run once
+   * more after the current attempt (so no trigger is ever lost).
    */
   dedupeKey?: string;
   delayMs?: number;
@@ -41,6 +42,8 @@ export async function enqueue(type: string, opts: EnqueueOptions = {}): Promise<
       on conflict (dedupe_key) do update set
         payload = excluded.payload,
         run_at = case when jobs.status = 'running' then jobs.run_at else least(jobs.run_at, excluded.run_at) end,
+        rerun_requested = jobs.status = 'running' or jobs.rerun_requested,
+        rerun_at = case when jobs.status = 'running' then least(coalesce(jobs.rerun_at, excluded.run_at), excluded.run_at) else jobs.rerun_at end,
         status = case when jobs.status in ('succeeded','failed','canceled') then 'queued' else jobs.status end,
         attempts = case when jobs.status in ('succeeded','failed','canceled') then 0 else jobs.attempts end,
         last_error = case when jobs.status in ('succeeded','failed','canceled') then null else jobs.last_error end,
@@ -82,7 +85,11 @@ export async function leaseJob(
   return row;
 }
 
-export async function heartbeat(jobId: string, workerId: string, leaseMs: number): Promise<boolean> {
+export async function heartbeat(
+  jobId: string,
+  workerId: string,
+  leaseMs: number,
+): Promise<boolean> {
   const sql = await db();
   const res = await sql`
     update jobs set locked_until = ${new Date(Date.now() + leaseMs)}, updated_at = now()
@@ -90,10 +97,19 @@ export async function heartbeat(jobId: string, workerId: string, leaseMs: number
   return res.count > 0;
 }
 
-export async function completeJob(jobId: string, workerId: string, result?: unknown): Promise<void> {
+export async function completeJob(
+  jobId: string,
+  workerId: string,
+  result?: unknown,
+): Promise<void> {
   const sql = await db();
   await sql`
-    update jobs set status = 'succeeded', locked_by = null, locked_until = null,
+    update jobs set
+      status = case when rerun_requested then 'queued' else 'succeeded' end,
+      run_at = case when rerun_requested then coalesce(rerun_at, now()) else run_at end,
+      attempts = case when rerun_requested then 0 else attempts end,
+      rerun_requested = false, rerun_at = null,
+      locked_by = null, locked_until = null,
       result = ${json(result ?? null)}, updated_at = now()
     where id = ${jobId} and locked_by = ${workerId}`;
 }
@@ -103,7 +119,9 @@ export async function deferJob(jobId: string, workerId: string, delayMs: number)
   const sql = await db();
   await sql`
     update jobs set status = 'queued', locked_by = null, locked_until = null,
-      attempts = greatest(attempts - 1, 0), run_at = ${new Date(Date.now() + delayMs)}, updated_at = now()
+      attempts = greatest(attempts - 1, 0),
+      run_at = case when rerun_requested then least(${new Date(Date.now() + delayMs)}, coalesce(rerun_at, now())) else ${new Date(Date.now() + delayMs)} end,
+      rerun_requested = false, rerun_at = null, updated_at = now()
     where id = ${jobId} and locked_by = ${workerId}`;
 }
 
@@ -118,7 +136,8 @@ export async function failJob(
   const backoff = Math.min(5 * 60_000, 2_000 * 2 ** Math.max(0, job.attempts - 1));
   await sql`
     update jobs set status = ${canRetry ? "queued" : "failed"}, locked_by = null, locked_until = null,
-      last_error = ${error.slice(0, 4000)}, run_at = ${new Date(Date.now() + backoff)}, updated_at = now()
+      last_error = ${error.slice(0, 4000)}, run_at = ${new Date(Date.now() + backoff)},
+      rerun_requested = false, rerun_at = null, updated_at = now()
     where id = ${job.id} and locked_by = ${workerId}`;
   return canRetry ? "retry" : "failed";
 }

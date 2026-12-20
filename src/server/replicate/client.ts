@@ -3,7 +3,8 @@ import path from "node:path";
 
 import { getConfig } from "../config";
 
-export type PredictionStatus = "starting" | "processing" | "succeeded" | "failed" | "canceled" | "aborted";
+export type PredictionStatus =
+  "starting" | "processing" | "succeeded" | "failed" | "canceled" | "aborted";
 
 export interface ReplicatePrediction {
   id: string;
@@ -75,7 +76,11 @@ export class ReplicateClient {
     }
     const text = await res.text();
     if (!res.ok) {
-      const err = new ReplicateError(`Replicate ${method} ${p} failed: ${res.status} ${text.slice(0, 500)}`, res.status, text);
+      const err = new ReplicateError(
+        `Replicate ${method} ${p} failed: ${res.status} ${text.slice(0, 500)}`,
+        res.status,
+        text,
+      );
       // Only retry idempotent reads automatically. Prediction creation is never blindly
       // retried here: the caller reconciles to avoid duplicate paid predictions.
       if (err.retryable && method === "GET" && attempt < 4) {
@@ -121,7 +126,9 @@ export class ReplicateClient {
     return this.request("POST", `/v1/predictions/${encodeURIComponent(id)}/cancel`);
   }
 
-  listPredictions(cursorUrl?: string): Promise<{ next: string | null; results: ReplicatePrediction[] }> {
+  listPredictions(
+    cursorUrl?: string,
+  ): Promise<{ next: string | null; results: ReplicatePrediction[] }> {
     const p = cursorUrl ? cursorUrl.replace(this.base, "") : "/v1/predictions";
     return this.request("GET", p);
   }
@@ -138,9 +145,18 @@ export class ReplicateClient {
     let lastErr: unknown;
     for (let attempt = 0; attempt < 4; attempt++) {
       try {
-        const res = await fetch(`${this.base}/v1/files`, { method: "POST", headers: this.headers(), body: form });
+        const res = await fetch(`${this.base}/v1/files`, {
+          method: "POST",
+          headers: this.headers(),
+          body: form,
+        });
         const text = await res.text();
-        if (!res.ok) throw new ReplicateError(`File upload failed: ${res.status} ${text.slice(0, 300)}`, res.status, text);
+        if (!res.ok)
+          throw new ReplicateError(
+            `File upload failed: ${res.status} ${text.slice(0, 300)}`,
+            res.status,
+            text,
+          );
         const j = JSON.parse(text) as { urls?: { get?: string } };
         if (!j.urls?.get) throw new ReplicateError("File upload returned no URL", res.status, text);
         return j.urls.get;

@@ -16,7 +16,11 @@ export class FfmpegError extends Error {
   }
 }
 
-export function run(cmd: string, args: string[], opts: { timeoutMs?: number } = {}): Promise<RunResult> {
+export function run(
+  cmd: string,
+  args: string[],
+  opts: { timeoutMs?: number } = {},
+): Promise<RunResult> {
   return new Promise((resolve, reject) => {
     const child = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
@@ -73,7 +77,12 @@ export async function probe(file: string): Promise<ProbeResult> {
     file,
   ]);
   const j = JSON.parse(stdout) as {
-    format?: { duration?: string; format_name?: string; bit_rate?: string; tags?: Record<string, string> };
+    format?: {
+      duration?: string;
+      format_name?: string;
+      bit_rate?: string;
+      tags?: Record<string, string>;
+    };
     streams?: {
       codec_type: string;
       codec_name?: string;
@@ -132,7 +141,12 @@ export async function detectShotBoundaries(file: string, threshold = 0.3): Promi
   return cuts.filter((t, i, arr) => i === 0 || t - (arr[i - 1] ?? 0) > 0.25);
 }
 
-export async function extractFrame(file: string, atSeconds: number, out: string, width = 720): Promise<void> {
+export async function extractFrame(
+  file: string,
+  atSeconds: number,
+  out: string,
+  width = 720,
+): Promise<void> {
   await ffmpeg([
     "-ss",
     Math.max(0, atSeconds).toFixed(3),
@@ -162,7 +176,20 @@ export async function extractLastFrame(file: string, out: string): Promise<void>
 export async function extractAudio(file: string, out: string): Promise<boolean> {
   const p = await probe(file);
   if (!p.hasAudio) return false;
-  await ffmpeg(["-i", file, "-vn", "-ac", "1", "-ar", "16000", "-c:a", "libmp3lame", "-b:a", "64k", out]);
+  await ffmpeg([
+    "-i",
+    file,
+    "-vn",
+    "-ac",
+    "1",
+    "-ar",
+    "16000",
+    "-c:a",
+    "libmp3lame",
+    "-b:a",
+    "64k",
+    out,
+  ]);
   return true;
 }
 

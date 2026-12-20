@@ -34,15 +34,25 @@ export function llmCapabilities(schema: InputSchema): LlmCapabilities {
   const lim = imagesKey ? /max (\d+) images/i.exec(p[imagesKey]?.description ?? "") : null;
   return {
     promptKey: pick("prompt", "text", "input") ?? "prompt",
-    ...(pick("system_instruction", "system_prompt", "system") ? { systemKey: pick("system_instruction", "system_prompt", "system")! } : {}),
+    ...(pick("system_instruction", "system_prompt", "system")
+      ? { systemKey: pick("system_instruction", "system_prompt", "system")! }
+      : {}),
     ...(imagesKey ? { imagesKey } : {}),
     imagesIsArray: imagesKey ? p[imagesKey]?.type === "array" : false,
     ...(pick("videos", "video") ? { videosKey: pick("videos", "video")! } : {}),
     ...(pick("audio") ? { audioKey: "audio" } : {}),
-    ...(pick("max_output_tokens", "max_completion_tokens", "max_tokens") ? { maxTokensKey: pick("max_output_tokens", "max_completion_tokens", "max_tokens")! } : {}),
+    ...(pick("max_output_tokens", "max_completion_tokens", "max_tokens")
+      ? { maxTokensKey: pick("max_output_tokens", "max_completion_tokens", "max_tokens")! }
+      : {}),
     ...(pick("temperature") ? { temperatureKey: "temperature" } : {}),
     ...(pick("thinking_level") ? { thinkingKey: "thinking_level" } : {}),
-    maxImages: lim ? Number(lim[1]) : imagesKey && p[imagesKey]?.type === "array" ? 10 : imagesKey ? 1 : 0,
+    maxImages: lim
+      ? Number(lim[1])
+      : imagesKey && p[imagesKey]?.type === "array"
+        ? 10
+        : imagesKey
+          ? 1
+          : 0,
   };
 }
 
@@ -97,7 +107,16 @@ export async function generateJson<T>(opts: GenerateJsonOptions<T>): Promise<T> 
     for (const v of videos) {
       const out = `${await workDir("sheets")}/${v.id}.jpg`;
       await contactSheet(await assetPath(v), out, 9, 3);
-      images.push(await createAssetFromFile({ filePath: out, filename: `${v.id}-sheet.jpg`, role: "contact_sheet", movieId: v.movie_id, universeId: v.universe_id, dedupe: true }));
+      images.push(
+        await createAssetFromFile({
+          filePath: out,
+          filename: `${v.id}-sheet.jpg`,
+          role: "contact_sheet",
+          movieId: v.movie_id,
+          universeId: v.universe_id,
+          dedupe: true,
+        }),
+      );
     }
     videos.length = 0;
   }
@@ -106,7 +125,9 @@ export async function generateJson<T>(opts: GenerateJsonOptions<T>): Promise<T> 
   const system = `${opts.system}\n\nTASK: ${opts.task}\nRespond with a single JSON value only — no prose, no markdown fences. It must validate against this JSON Schema:\n${schemaText(opts.schema)}`;
   const basePrompt =
     opts.prompt +
-    (opts.context !== undefined ? `\n\n<context>\n${JSON.stringify(opts.context)}\n</context>` : "") +
+    (opts.context !== undefined
+      ? `\n\n<context>\n${JSON.stringify(opts.context)}\n</context>`
+      : "") +
     (usedImages.length ? `\n\nAttached images are numbered from 0 in the order given.` : "");
 
   const media: Record<string, unknown> = {};
@@ -130,15 +151,23 @@ export async function generateJson<T>(opts: GenerateJsonOptions<T>): Promise<T> 
       round === 0
         ? basePrompt
         : `${basePrompt}\n\nYour previous answer was invalid.\nErrors:\n${lastError}\n\nPrevious answer:\n${lastText.slice(0, 30000)}\n\nReturn the corrected, complete JSON.`;
-    const input: Record<string, unknown> = { [caps.promptKey]: caps.systemKey ? prompt : `${system}\n\n${prompt}`, ...media };
+    const input: Record<string, unknown> = {
+      [caps.promptKey]: caps.systemKey ? prompt : `${system}\n\n${prompt}`,
+      ...media,
+    };
     if (caps.systemKey) input[caps.systemKey] = system;
     if (caps.temperatureKey) input[caps.temperatureKey] = opts.temperature ?? 0.8;
     if (caps.maxTokensKey) input[caps.maxTokensKey] = opts.maxOutputTokens ?? 32000;
     if (caps.thinkingKey) input[caps.thinkingKey] = "low";
     const checked = validateInput(info.input, input);
-    if (checked.errors.length) throw new Error(`Invalid ${opts.model} input: ${checked.errors.join("; ")}`);
+    if (checked.errors.length)
+      throw new Error(`Invalid ${opts.model} input: ${checked.errors.join("; ")}`);
     const est = await estimate(opts.model, {
-      token_input_count: approxTokens(system + prompt, usedImages.length, videos.reduce((a, v) => a + (v.duration_s ?? 0), 0)),
+      token_input_count: approxTokens(
+        system + prompt,
+        usedImages.length,
+        videos.reduce((a, v) => a + (v.duration_s ?? 0), 0),
+      ),
       token_output_count: Math.min(opts.maxOutputTokens ?? 32000, 12000),
       predict_time_seconds: 60,
     });
@@ -166,5 +195,7 @@ export async function generateJson<T>(opts: GenerateJsonOptions<T>): Promise<T> 
       lastError = e instanceof Error ? e.message : String(e);
     }
   }
-  throw new Error(`${opts.task}: model output failed validation after ${repairs} repair attempts: ${lastError.slice(0, 1500)}`);
+  throw new Error(
+    `${opts.task}: model output failed validation after ${repairs} repair attempts: ${lastError.slice(0, 1500)}`,
+  );
 }
