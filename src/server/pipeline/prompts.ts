@@ -32,7 +32,7 @@ export function animalDirection(
 ): string {
   const animals = characters.filter((c) => !isHumanCharacter(c.profile));
   if (!animals.length) return "";
-  return `${animals.map((c) => `${c.name} is a real ${c.profile.species}`).join("; ")}: natural animal anatomy, proportions, posture and movement, on all fours unless the action says otherwise; not human, not humanoid or anthropomorphic, no clothing.`;
+  return `${animals.map((c) => `${c.name} is a real ${c.profile.species}`).join("; ")}: natural animal anatomy, proportions, posture and movement, on all fours unless the action says otherwise; not human, not humanoid or anthropomorphic, no clothing. Natural, realistic eyes with ordinary catchlights: no glowing eyes, no eye-shine, no light coming from the eyes.`;
 }
 
 /** Extra direction after a provider's content filter rejected a request. */
