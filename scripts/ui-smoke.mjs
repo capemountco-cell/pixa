@@ -34,6 +34,20 @@ await page.waitForURL(/\/movies\//, { timeout: 30_000 });
 console.log("movie page:", page.url());
 
 const started = Date.now();
+// The movie stops at the preview: wait for every frame, then approve like a user would.
+const approve = page.getByTestId("preview-approve");
+await approve.waitFor({ timeout: 10 * 60_000 });
+for (;;) {
+  const frames = await page.getByTestId("preview-card").locator("img").count();
+  const cards = await page.getByTestId("preview-card").count();
+  if (cards > 0 && frames === cards && (await approve.isEnabled())) break;
+  if (Date.now() - started > 10 * 60_000) throw new Error("Preview never finished");
+  await page.waitForTimeout(1000);
+}
+console.log("preview frames:", await page.getByTestId("preview-card").count());
+if (shots) await page.screenshot({ path: `${shots}/ui-preview.png` });
+await approve.click();
+await page.getByTestId("preview-panel").waitFor({ state: "detached", timeout: 30_000 });
 let midShot = false;
 for (;;) {
   const done = await page.getByTestId("stage-exporting").getAttribute("data-state");

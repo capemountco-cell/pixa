@@ -284,8 +284,11 @@ export async function editAndExport(
     for (let i = 1; i < clips.length; i++) {
       const c = clips[i]!;
       if (c.xfade > 0) {
+        // xfade needs both inputs on the same timebase; concat outputs 1/1000000.
+        parts.push(`${v}settb=AVTB[vt${i}]`, `[${i}:v]settb=AVTB[vi${i}]`);
+        v = `[vt${i}]`;
         parts.push(
-          `${v}[${i}:v]xfade=transition=${transitionName(c.transitionIn)}:duration=${c.xfade.toFixed(3)}:offset=${(acc - c.xfade).toFixed(3)}[v${i}]`,
+          `${v}[vi${i}]xfade=transition=${transitionName(c.transitionIn)}:duration=${c.xfade.toFixed(3)}:offset=${(acc - c.xfade).toFixed(3)}[v${i}]`,
         );
         parts.push(`${a}[${i}:a]acrossfade=d=${c.xfade.toFixed(3)}[a${i}]`);
         acc += c.duration - c.xfade;

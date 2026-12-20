@@ -37,13 +37,16 @@ export function run(
     child.on("close", (code) => {
       if (timer) clearTimeout(timer);
       if (code === 0) resolve({ stdout, stderr });
-      else
+      else {
+        if (process.env["PIXA_FFMPEG_DEBUG"] === "1")
+          console.error(`[ffmpeg failed] ${cmd} ${args.map((a) => JSON.stringify(a)).join(" ")}`);
         reject(
           new FfmpegError(
             `${cmd} exited with ${code}: ${stderr.split("\n").slice(-6).join(" | ")}`,
             stderr,
           ),
         );
+      }
     });
   });
 }
