@@ -90,8 +90,13 @@ export class ReplicateClient {
       );
       // Only retry idempotent reads automatically. Prediction creation is never blindly
       // retried here: the caller reconciles to avoid duplicate paid predictions.
-      if (err.retryable && method === "GET" && attempt < 4) {
-        const ra = Number(res.headers.get("retry-after"));
+      // A 429 is the exception: Replicate refused to create anything (rate limit, which
+      // drops to 6/min while the balance is under $5), so waiting and retrying is safe.
+      const throttled = res.status === 429 && attempt < 8;
+      if (throttled || (err.retryable && method === "GET" && attempt < 4)) {
+        let ra = Number(res.headers.get("retry-after"));
+        if (!(ra > 0)) ra = Number((/"retry_after":\s*(\d+(?:\.\d+)?)/.exec(text) ?? [])[1]);
+        if (throttled && !(ra > 0)) ra = 10;
         await sleep(Number.isFinite(ra) && ra > 0 ? ra * 1000 : 1000 * 2 ** attempt);
         return this.request(method, p, body, attempt + 1);
       }
