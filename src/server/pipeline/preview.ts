@@ -49,7 +49,7 @@ export function previewPrompt(
     `Lighting: ${s.lighting}.`,
     shot.preview_note ? `Director's note: ${shot.preview_note}.` : "",
     `Style: ${styleLine}`,
-    `Keep every character's face, hair, body proportions and outfit identical to the reference images. Only the listed characters appear. Anatomically correct hands. No text, captions, logos or watermarks. ${contentLine}`,
+    `Keep every character's face, hair, body proportions and outfit identical to the reference images. Only the listed characters appear: no extra people or animals. Anatomically correct hands. No text, captions, logos or watermarks. Camera directions describe the shot, not a prop: no film cameras, tripods, lights on stands or crew in the scene. ${contentLine}`,
   ]
     .filter(Boolean)
     .join(" ");
