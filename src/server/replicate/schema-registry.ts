@@ -180,8 +180,20 @@ export function describedLimit(description?: string): {
 } {
   if (!description) return {};
   const r: { maxItems?: number; maxTotalSeconds?: number } = {};
-  const items = description.match(/up to (\d+)/i) ?? description.match(/\((\d+)-(\d+) images?\)/i);
-  if (items) r.maxItems = Number(items[2] ?? items[1]);
+  // A count of items, never a size or duration: "max 10 images, each up to 7MB" means 10.
+  const counted =
+    /^(?:|images?|items?|files?|videos?|audios?|references?|reference images?|elements?|clips?)$/i;
+  for (const m of description.matchAll(
+    /(?:up to|max(?:imum)?(?: of)?)\s+(\d+)(\s*[a-z]+(?: images?)?)?/gi,
+  )) {
+    const unit = (m[2] ?? "").trim();
+    if (counted.test(unit) || /^reference/i.test(unit)) {
+      r.maxItems = Number(m[1]);
+      break;
+    }
+  }
+  const range = r.maxItems === undefined ? description.match(/\((\d+)-(\d+) images?\)/i) : null;
+  if (range) r.maxItems = Number(range[2]);
   const secs = description.match(/(?:combined|total) duration max (\d+)\s*s/i);
   if (secs) r.maxTotalSeconds = Number(secs[1]);
   return r;

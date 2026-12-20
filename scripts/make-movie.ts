@@ -6,12 +6,13 @@
  *       --budget 12 --storyline "..." ref1.jpg ref2.jpg ...
  *   tsx scripts/make-movie.ts status <movieId>     # status, stage, spend, preview / output files
  *   tsx scripts/make-movie.ts approve <movieId>    # approve the preview frames and render
+ *   tsx scripts/make-movie.ts resume <movieId>     # resume a paused or failed movie
  */
 import path from "node:path";
 
 import { assetPath, createAssetFromFile, getAsset } from "../src/server/assets";
 import { closeDb, ensureMigrated, sql } from "../src/server/db/client";
-import { approvePreview } from "../src/server/api/studio";
+import { approvePreview, movieAction } from "../src/server/api/studio";
 import { createMovie } from "../src/server/pipeline/orchestrator";
 import { getMovie } from "../src/server/repo";
 
@@ -31,7 +32,7 @@ async function status(id: string) {
   console.log(`status ${m.status} · stage ${m.stage} · confirmed spend $${cost!.c.toFixed(2)}`);
   if (m.error) console.log(`error: ${m.error}`);
   const shots = await sql()<{ shot_key: string; preview_asset_id: string | null }[]>`
-    select shot_key, preview_asset_id from shots where movie_id = ${id} and enabled order by order_index`;
+    select shot_key, preview_asset_id from shots where movie_id = ${id} order by order_index`;
   for (const s of shots)
     if (s.preview_asset_id)
       console.log(
@@ -77,8 +78,11 @@ async function main() {
   } else if (cmd === "approve" && args[0]) {
     await approvePreview(args[0]);
     console.log("approved; rendering");
+  } else if (cmd === "resume" && args[0]) {
+    await movieAction(args[0], { action: "resume" });
+    console.log("resumed");
   } else {
-    console.log("usage: make-movie.ts create|status|approve …");
+    console.log("usage: make-movie.ts create|status|approve|resume …");
   }
   await closeDb();
 }

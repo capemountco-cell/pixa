@@ -376,6 +376,11 @@ describe("schema validation (no hardcoded payloads)", () => {
   });
   it("parses limits from model descriptions", () => {
     expect(describedLimit("Up to 9 reference images")).toMatchObject({ maxItems: 9 });
+    expect(describedLimit("Input images (max 10 images, each up to 7MB)")).toMatchObject({
+      maxItems: 10,
+    });
+    expect(describedLimit("Each file up to 7MB")).toEqual({});
+    expect(describedLimit("Up to 30")).toMatchObject({ maxItems: 30 });
     expect(describedLimit("Reference videos, combined duration max 15s")).toMatchObject({
       maxTotalSeconds: 15,
     });
