@@ -15,6 +15,7 @@ import { toast } from "sonner";
 
 import { PageHeader } from "@/components/studio/AppShell";
 import { Dropzone } from "@/components/studio/Dropzone";
+import { Toggle } from "@/components/studio/Toggle";
 import { GENRES, LANGUAGES, QUALITY_PRESETS, type Quality } from "@/domain/settings";
 import {
   api,
@@ -91,6 +92,7 @@ function CreatePage() {
   const [characterIds, setCharacterIds] = useState<string[]>([]);
   const [language, setLanguage] = useState("en");
   const [subtitleLanguages, setSubtitleLanguages] = useState<string[]>(["en", "it"]);
+  const [burnInCaptions, setBurnInCaptions] = useState(false);
   const [quality, setQuality] = useState<Quality>("standard");
   const [advanced, setAdvanced] = useState(false);
   const [budget, setBudget] = useState<number | "">("");
@@ -131,6 +133,7 @@ function CreatePage() {
       characterIds,
       languages: [language],
       subtitleLanguages: [...new Set([language, ...subtitleLanguages])],
+      burnInSubtitles: burnInCaptions,
       quality,
       fps,
       referenceAssetIds: refs.map((r) => r.id),
@@ -149,6 +152,7 @@ function CreatePage() {
     characterIds,
     language,
     subtitleLanguages,
+    burnInCaptions,
     quality,
     fps,
     refs,
@@ -304,7 +308,7 @@ function CreatePage() {
                   ))}
                 </div>
               </Field>
-              <Field label="Subtitles">
+              <Field label="Captions">
                 <div className="flex flex-wrap gap-1.5">
                   {LANGUAGES.map((l) => (
                     <Chip
@@ -319,6 +323,14 @@ function CreatePage() {
                       {l.label}
                     </Chip>
                   ))}
+                </div>
+                <div className="mt-3">
+                  <Toggle
+                    label="Burn captions into the video"
+                    value={burnInCaptions}
+                    onChange={setBurnInCaptions}
+                    hint="Off: captions come as separate files and stay hidden until switched on. You can change this later."
+                  />
                 </div>
               </Field>
               <Field label="Quality">

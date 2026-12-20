@@ -1177,7 +1177,7 @@ function AudioPanel({ data }: { data: MovieDetail }) {
   const [musicEnabled, setMusicEnabled] = useState(a.musicEnabled ?? true);
   const [sfxEnabled, setSfxEnabled] = useState(a.sfxEnabled ?? true);
   const [colorGrade, setGrade] = useState(m.edit.colorGrade ?? "warm_golden");
-  const [burnIn, setBurnIn] = useState(m.edit.burnInSubtitles ?? true);
+  const [burnIn, setBurnIn] = useState(m.edit.burnInSubtitles ?? false);
   const save = () =>
     act.mutate(
       {

@@ -312,7 +312,10 @@ export async function movieDetail(id: string) {
         audio: movie.edit.audio ?? {},
         subtitles: movie.edit.subtitles ?? null,
         colorGrade: movie.edit.colorGrade ?? null,
-        burnInSubtitles: movie.edit.burnInSubtitles ?? null,
+        burnInSubtitles:
+          movie.edit.burnInSubtitles ??
+          movie.params.burnInSubtitles ??
+          (await getSettings()).production.burnInSubtitles,
         exportReport: movie.edit.exportReport ?? null,
         needsExport: movie.edit.needsExport ?? false,
       },

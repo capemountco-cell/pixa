@@ -163,7 +163,12 @@ function ProductionForm({ settings }: { settings: StudioSettings }) {
           <div className="space-y-4">
             {bool("addScore", "Original background score")}
             {bool("addPostSfx", "Post sound effects")}
-            {bool("burnInSubtitles", "Burn in subtitles by default")}
+            {bool("burnInSubtitles", "Burn captions into the video by default")}
+            {bool(
+              "embedSubtitleTracks",
+              "Embed caption tracks in the MP4",
+              "Off: captions ship as separate SRT/VTT files. Some players show embedded tracks automatically.",
+            )}
           </div>
           <div className="grid gap-4">
             <label className="block">

@@ -23,7 +23,13 @@ export const StudioSettingsSchema = z.object({
     exportWidth: z.number().int().default(1080),
     exportHeight: z.number().int().default(1920),
     colorGrade: z.enum(["none", "warm_golden", "soft_film", "teal_orange"]).default("warm_golden"),
-    burnInSubtitles: z.boolean().default(true),
+    burnInSubtitles: z.boolean().default(false),
+    /**
+     * Put caption tracks inside the MP4. Off by default: MP4 always flags the first text
+     * track as enabled, and some players then show it automatically. SRT/VTT files are
+     * always produced alongside the video.
+     */
+    embedSubtitleTracks: z.boolean().default(false),
     /** native: Seedance dialogue; voice_refs: Seedance + per-character reference audio; tts_lipsync: TTS lines driven into Seedance lip-sync */
     audioMode: z.enum(["native", "voice_refs", "tts_lipsync"]).default("voice_refs"),
     addScore: z.boolean().default(true),
@@ -85,6 +91,8 @@ export const MovieParamsSchema = z.object({
   characterIds: z.array(z.string()).default([]),
   languages: z.array(z.string()).min(1).default(["en"]),
   subtitleLanguages: z.array(z.string()).default(["en"]),
+  /** Burn captions into the picture. Off unless chosen; soft tracks are always optional. */
+  burnInSubtitles: z.boolean().optional(),
   quality: z.enum(["draft", "standard", "premium"]).default("standard"),
   budgetUsd: z.number().positive().optional(),
   maxRetriesPerShot: z.number().int().min(0).max(6).optional(),

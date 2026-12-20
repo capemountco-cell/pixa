@@ -1,4 +1,6 @@
 // @vitest-environment node
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
@@ -16,6 +18,7 @@ import { ffmpeg, probe } from "@/server/media/ffmpeg";
 import { editShot, movieDetail, reexport } from "@/server/api/studio";
 import type { WorkerHandle } from "@/server/worker";
 
+const execFileP = promisify(execFile);
 let h: Harness;
 let worker: WorkerHandle | undefined;
 beforeAll(async () => {
@@ -65,6 +68,26 @@ describe("full upload → export pipeline (mock provider)", () => {
     expect(Math.abs(p.duration - 30)).toBeLessThan(3.5);
     const decode = await ffmpeg(["-v", "error", "-i", file, "-f", "null", "-"]);
     expect(decode.stderr.trim()).toBe("");
+
+    // Captions are optional: nothing embedded in the MP4 (players can auto-show embedded
+    // tracks); EN and IT ship as separate SRT/VTT files that viewers switch on.
+    const subs = await execFileP("ffprobe", [
+      "-v",
+      "error",
+      "-select_streams",
+      "s",
+      "-show_entries",
+      "stream=codec_name",
+      "-of",
+      "json",
+      file,
+    ]);
+    expect((JSON.parse(subs.stdout) as { streams: unknown[] }).streams.length).toBe(0);
+    const sidecars = (asset!.meta["subtitles"] ?? {}) as Record<
+      string,
+      { srt: string; vtt: string }
+    >;
+    expect(Object.keys(sidecars).sort()).toEqual(["en", "it"]);
 
     // Screenplay + validated storyboard exist; every shot has a chosen take.
     expect(done!.screenplay?.scenes.length).toBeGreaterThan(0);

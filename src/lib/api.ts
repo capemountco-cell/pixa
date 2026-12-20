@@ -181,7 +181,7 @@ export interface MovieDetail {
       };
       subtitles: { cues: Cue[]; aligned?: boolean; edited?: boolean } | null;
       colorGrade: string | null;
-      burnInSubtitles: boolean | null;
+      burnInSubtitles: boolean;
       exportReport: Record<string, unknown> | null;
       needsExport: boolean;
     };

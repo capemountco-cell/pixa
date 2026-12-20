@@ -474,7 +474,10 @@ export async function editAndExport(
       `${mixParts.join("")}amix=inputs=${mixParts.length}:normalize=0:duration=first,loudnorm=I=${settings.production.targetLufs}:TP=-1.5:LRA=11,aresample=48000[afinal]`,
     );
 
-    const burn = movie.edit.burnInSubtitles ?? settings.production.burnInSubtitles;
+    const burn =
+      movie.edit.burnInSubtitles ??
+      movie.params.burnInSubtitles ??
+      settings.production.burnInSubtitles;
     let vmap = "0:v";
     const vfParts: string[] = [];
     if (burn && subLangs.length) {
@@ -484,17 +487,21 @@ export async function editAndExport(
       vmap = "[vsub]";
     }
     const subInputStart = idx;
-    for (const s of srtPaths) finalInputs.push("-i", s.file);
+    const embedded = settings.production.embedSubtitleTracks ? srtPaths : [];
+    for (const s of embedded) finalInputs.push("-i", s.file);
     const out = path.join(dir, `${slug(movie.title)}.mp4`);
     const mapArgs = ["-map", vmap, "-map", "[afinal]"];
-    srtPaths.forEach((_, i) => mapArgs.push("-map", `${subInputStart + i}:s`));
+    embedded.forEach((_, i) => mapArgs.push("-map", `${subInputStart + i}:s`));
     const meta: string[] = [];
-    srtPaths.forEach((s, i) =>
+    embedded.forEach((s, i) =>
       meta.push(
         `-metadata:s:s:${i}`,
         `language=${iso639_2(s.lang)}`,
         `-metadata:s:s:${i}`,
         `title=${s.lang.toUpperCase()}`,
+        // Selectable caption tracks, never shown automatically.
+        `-disposition:s:${i}`,
+        "0",
       ),
     );
     await ffmpeg([
@@ -522,7 +529,7 @@ export async function editAndExport(
       "192k",
       "-ar",
       "48000",
-      ...(srtPaths.length ? ["-c:s", "mov_text"] : []),
+      ...(embedded.length ? ["-c:s", "mov_text"] : []),
       ...meta,
       "-metadata",
       `title=${movie.title}`,
