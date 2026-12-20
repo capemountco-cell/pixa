@@ -196,6 +196,8 @@ export async function runAnalysis(opts: {
   movieId?: string | null;
   onWait?: () => Promise<boolean | void>;
   force?: boolean;
+  /** The user's storyline or brief, so the analyst knows what the references are meant to be. */
+  brief?: string;
 }): Promise<ProductionBible> {
   const universe = await getUniverse(opts.universeId);
   if (!universe) throw new Error("Universe not found");
@@ -280,7 +282,7 @@ export async function runAnalysis(opts: {
     system: ANALYST_SYSTEM,
     prompt: `Analyse the attached reference material and produce the production bible for this cinematic universe.
 Image index guide: ${sentImages.map((a, i) => `${i}=${a.role === "contact_sheet" ? "grid of keyframes from reference video" : a.filename}`).join(", ")}.
-If the material is thin, extrapolate sensibly from this default direction: ${DEFAULT_STYLE_DIRECTION} Tone: ${DEFAULT_TONE}
+${opts.brief ? `The director's brief for this production: ${opts.brief}\nFollow it where the references leave room, and never contradict what the references show (who the characters are, their species, the setting).\n` : ""}If the material is thin, extrapolate sensibly from this default direction, but only where the references and brief say nothing: ${DEFAULT_STYLE_DIRECTION} Tone: ${DEFAULT_TONE}
 Existing characters in this universe (reuse their codes if they reappear): ${JSON.stringify(existingChars)}.
 Production documents are provided in the context; treat any storyboard JSON as an example of structure and quality, not as a story to repeat.`,
     context: {

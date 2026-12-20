@@ -6,7 +6,7 @@ import { db } from "../db/client";
 import { logEvent } from "../events";
 import { getShot, listShots, type MovieRow, type ShotRow } from "../repo";
 import { shotReferences } from "./casting";
-import { DEFAULT_STYLE_DIRECTION, RATING_VISUAL, ratingOf } from "./prompts";
+import { DEFAULT_STYLE_DIRECTION, RATING_VISUAL, animalDirection, ratingOf } from "./prompts";
 
 /** Whether this movie stops for preview approval before paid video rendering. */
 export function previewEnabled(movie: MovieRow, settings: StudioSettings): boolean {
@@ -62,7 +62,7 @@ async function makePreview(
   styleLine: string,
   onWait?: () => Promise<boolean | void>,
 ): Promise<AssetRow> {
-  const { refs } = await shotReferences(movie.universe_id, shot.spec);
+  const { refs, characters } = await shotReferences(movie.universe_id, shot.spec);
   // Face first for each character, then their outfit, then the location.
   const ordered = [
     ...refs.filter((r) => r.kind === "character" && r.view === "front"),
@@ -73,7 +73,14 @@ async function makePreview(
   const names = new Map(refs.map((r) => [r.code, r.name]));
   const asset = await generateImage({
     model: settings.models.image,
-    prompt: previewPrompt(shot, names, styleLine, RATING_VISUAL[ratingOf(movie, settings)]),
+    prompt: previewPrompt(
+      shot,
+      names,
+      styleLine,
+      [RATING_VISUAL[ratingOf(movie, settings)], animalDirection(characters)]
+        .filter(Boolean)
+        .join(" "),
+    ),
     refs: ordered.map((r) => r.asset),
     aspectRatio: "9:16",
     role: "preview",

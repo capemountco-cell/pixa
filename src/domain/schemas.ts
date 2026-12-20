@@ -35,6 +35,8 @@ export const CharacterProfileSchema = z.object({
   code,
   name: z.string().min(1),
   role: z.string().min(1),
+  /** "human", or what the character really is: "domestic cat (British Shorthair)", "golden retriever"… */
+  species: z.string().default("human"),
   age_range: z.string().default("adult"),
   facial_identity: z.string().min(10),
   body_proportions: z.string().min(5),
@@ -51,6 +53,10 @@ export const CharacterProfileSchema = z.object({
   source_image_indices: z.array(z.number().int().min(0)).default([]),
 });
 export type CharacterProfile = z.infer<typeof CharacterProfileSchema>;
+
+export function isHumanCharacter(p: { species?: string | undefined }): boolean {
+  return !p.species || /^(human|person|man|woman|people)\b/i.test(p.species.trim());
+}
 
 export const SetElementProfileSchema = z.object({
   code,

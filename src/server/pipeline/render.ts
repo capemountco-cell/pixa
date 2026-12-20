@@ -34,6 +34,7 @@ import {
   QC_SYSTEM,
   DEFAULT_STYLE_DIRECTION,
   RATING_VISUAL,
+  animalDirection,
   SAFER_RETRY,
   isContentRejection,
   ratingOf,
@@ -385,7 +386,9 @@ export async function renderShot(
         aspectRatio: "9:16",
         generateAudio: true,
         extraDirections,
-        contentLine: RATING_VISUAL[ratingOf(movie, settings)],
+        contentLine: [RATING_VISUAL[ratingOf(movie, settings)], animalDirection(characters)]
+          .filter(Boolean)
+          .join(" "),
         ...(attempt > 1 ? { seed: 1000 + attempt * 7919 + shot.order_index } : {}),
       });
       for (const w of plan.warnings)

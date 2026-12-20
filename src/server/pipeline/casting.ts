@@ -1,3 +1,4 @@
+import { isHumanCharacter } from "@/domain/schemas";
 import type { ProductionBible, Storyboard } from "@/domain/schemas";
 import type { StudioSettings } from "@/domain/settings";
 
@@ -38,8 +39,17 @@ const VIEW_PROMPTS: Record<(typeof CHARACTER_VIEWS)[number], string> = {
     "Expression sheet: the same character in a 2x2 grid showing delight, jealousy, surprise and smug satisfaction, head and shoulders, plain backdrop.",
 };
 
+/** Extra direction for a character who is not human. */
+function speciesLine(c: CharacterRow): string {
+  return isHumanCharacter(c.profile)
+    ? ""
+    : ` The character is a real ${c.profile.species} with natural animal anatomy, proportions and posture: not a human, not humanoid or anthropomorphic, no clothing.`;
+}
+
 function identityText(c: CharacterRow, wardrobeId?: string): string {
   const p = c.profile;
+  if (!isHumanCharacter(p))
+    return `${p.name}, a ${p.species}: ${p.facial_identity}. Eyes: ${p.eyes}. Coat: ${p.hair.style}, ${p.hair.color}. Build: ${p.body_proportions}. Accessories: ${p.signature_accessories.join(", ") || "none"}.`;
   const w = p.wardrobe.find((x) => x.id === wardrobeId) ?? p.wardrobe[0];
   return `${p.name}: ${p.facial_identity}. Skin: ${p.skin_tone}. Eyes: ${p.eyes}. Hair: ${p.hair.style}, ${p.hair.color}. Body: ${p.body_proportions}. Accessories: ${p.signature_accessories.join(", ") || "none"}. Wardrobe: ${w?.description ?? "signature outfit"}.`;
 }
@@ -59,7 +69,9 @@ function usedCodes(sb: Storyboard) {
   const characters = new Set<string>();
   const sets = new Set<string>();
   const wardrobe = new Map<string, Set<string>>();
+  const speakers = new Set<string>();
   for (const s of sb.shots) {
+    s.dialogue.forEach((d) => speakers.add(d.speaker));
     s.characters.forEach((c) => characters.add(c));
     sets.add(s.location);
     s.props.forEach((p) => sets.add(p));
@@ -68,7 +80,7 @@ function usedCodes(sb: Storyboard) {
       wardrobe.get(c)!.add(w);
     }
   }
-  return { characters, sets, wardrobe };
+  return { characters, sets, wardrobe, speakers };
 }
 
 /** Pick a stable provider voice for a character's voice profile. */
@@ -128,13 +140,14 @@ export async function prepareCharacters(
         );
         await gen(
           view,
-          `${VIEW_PROMPTS[view]} ${identityText(c, defaultWardrobe)} Style: ${style}. Preserve the exact identity from the reference images. ${RATING_VISUAL[ratingOf(movie, settings)]}`,
+          `${VIEW_PROMPTS[view]} ${identityText(c, defaultWardrobe)}${speciesLine(c)} Style: ${style}. Preserve the exact identity from the reference images. ${RATING_VISUAL[ratingOf(movie, settings)]}`,
           basis,
           view === "full_body" || view === "expressions" ? "9:16" : "3:4",
         );
       }
       // Wardrobe variations required by the storyboard.
-      for (const w of used.wardrobe.get(c.code) ?? []) {
+      const outfits = isHumanCharacter(c.profile) ? (used.wardrobe.get(c.code) ?? []) : [];
+      for (const w of outfits) {
         const key = `wardrobe:${w}`;
         if (w === defaultWardrobe || refs[key]) continue;
         await logEvent(movie.id, "characters", `Generating wardrobe ${w} for ${c.name}`);
@@ -145,6 +158,12 @@ export async function prepareCharacters(
           "9:16",
         );
       }
+    }
+    if (!used.speakers.has(c.code)) {
+      // No lines in this storyboard: no voice to design or record.
+      done++;
+      await onProgress?.(done / Math.max(1, chars.length));
+      continue;
     }
     // Voice: a lasting ElevenLabs voice per character (or a MiniMax system voice), plus
     // a reference sample for consistent dialogue across shots.

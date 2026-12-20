@@ -394,3 +394,21 @@ describe("display helpers", () => {
     );
   });
 });
+
+describe("animal characters", () => {
+  it("are told apart from people and kept as animals in prompts", async () => {
+    const { isHumanCharacter } = await import("@/domain/schemas");
+    const { animalDirection } = await import("@/server/pipeline/prompts");
+    expect(isHumanCharacter({})).toBe(true);
+    expect(isHumanCharacter({ species: "Human" })).toBe(true);
+    expect(isHumanCharacter({ species: "domestic cat (British Shorthair)" })).toBe(false);
+    const line = animalDirection([
+      { name: "Ash", profile: { species: "domestic cat (British Shorthair)" } },
+      { name: "Elena", profile: { species: "human" } },
+    ]);
+    expect(line).toContain("Ash is a real domestic cat (British Shorthair)");
+    expect(line).not.toContain("Elena");
+    expect(line).toMatch(/not human/);
+    expect(animalDirection([{ name: "Elena", profile: {} }])).toBe("");
+  });
+});

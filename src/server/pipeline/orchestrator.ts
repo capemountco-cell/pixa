@@ -141,6 +141,7 @@ export async function advanceMovie(movieId: string, ctx: JobContext): Promise<vo
         settings,
         movieId,
         onWait: ctx.onWait,
+        ...(movie.params.storyline ? { brief: movie.params.storyline } : {}),
       });
       universe = (await getUniverse(movie.universe_id))!;
       // 2. Screenplay
