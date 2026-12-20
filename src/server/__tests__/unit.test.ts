@@ -25,6 +25,7 @@ import {
 import { fixtureFor } from "@/server/replicate/fixtures";
 import { humanize } from "@/lib/api";
 import { withoutCameraWords } from "@/server/pipeline/preview";
+import { isAudioCopyrightRejection } from "@/server/pipeline/prompts";
 
 function shot(i: number, over: Partial<Shot> = {}): Shot {
   const id = String(i + 1).padStart(2, "0");
@@ -423,5 +424,14 @@ describe("preview prompts", () => {
     expect(out).not.toMatch(/camera/i);
     expect(out).toMatch(/Static view/);
     expect(out).toMatch(/the view is from the floor/i);
+  });
+});
+
+describe("provider rejections", () => {
+  it("recognises a refusal of generated audio as copyrighted music", () => {
+    const msg =
+      "ModelError: The input or output was flagged as sensitive. (E005): The request failed because the output audio may be related to copyright restrictions.";
+    expect(isAudioCopyrightRejection(msg)).toBe(true);
+    expect(isAudioCopyrightRejection("The input or output was flagged as sensitive. (E005)")).toBe(false);
   });
 });

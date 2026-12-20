@@ -45,6 +45,15 @@ export function ratingOf(
   return movie.params.contentRating ?? settings.production.contentRating;
 }
 
+/** The provider refused the clip because its generated soundtrack resembled copyrighted music. */
+export function isAudioCopyrightRejection(message: string): boolean {
+  return /copyright/i.test(message) && /audio|music|sound/i.test(message);
+}
+
+/** Sound line used to re-render a clip whose generated audio was refused as copyrighted. */
+export const QUIET_SOUND =
+  "quiet natural room tone and the characters' own voices only. Absolutely no music, no melody, no song, no singing, no humming, no beat.";
+
 /** Recognise a provider content-filter rejection (Replicate E005 "flagged as sensitive", etc.). */
 export function isContentRejection(message: string): boolean {
   return /\bE005\b|flagged as sensitive|sensitive content|nsfw|content (policy|filter|moderation)|safety (check|system|filter)|inappropriate content/i.test(

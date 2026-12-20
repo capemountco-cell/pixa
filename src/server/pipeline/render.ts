@@ -37,6 +37,8 @@ import {
   animalDirection,
   SAFER_RETRY,
   isContentRejection,
+  isAudioCopyrightRejection,
+  QUIET_SOUND,
   ratingOf,
 } from "./prompts";
 
@@ -238,7 +240,7 @@ export async function renderShot(
   const model = videoModelFor(movie, settings);
   const schema = (await getModelSchema(model)).input;
   const caps = videoCapabilities(schema);
-  const maxAttempts = 1 + (movie.params.maxRetriesPerShot ?? settings.production.maxRetriesPerShot);
+  let maxAttempts = 1 + (movie.params.maxRetriesPerShot ?? settings.production.maxRetriesPerShot);
   const bible = (
     await (await db())<
       { bible: { style?: { visual_style?: string; lighting?: string } } | null }[]
@@ -251,6 +253,7 @@ export async function renderShot(
   const audioMode = movie.params.audioMode ?? settings.production.audioMode;
 
   let extraDirections: string[] = [];
+  let soundOverride: string | undefined;
   // Resume: a take rendered before a restart but never reviewed gets reviewed now.
   for (const t of (await listTakes(shot.id)).filter(
     (x) =>
@@ -385,6 +388,7 @@ export async function renderShot(
         quality: movie.params.quality,
         aspectRatio: "9:16",
         generateAudio: true,
+        ...(soundOverride ? { soundOverride } : {}),
         extraDirections,
         contentLine: [RATING_VISUAL[ratingOf(movie, settings)], animalDirection(characters)]
           .filter(Boolean)
@@ -433,6 +437,20 @@ export async function renderShot(
           { level: "warn" },
         );
         await recordFailedTake(shot, attempt, e.prediction.id, String(e.message));
+        if (isAudioCopyrightRejection(String(e.message)) && !soundOverride) {
+          // Only the generated soundtrack was refused (it sounded like a song). Re-render once
+          // with a quiet sound line; a refused prediction returns no clip, so this extra attempt
+          // is allowed even when retries are switched off (it is the only one).
+          soundOverride = QUIET_SOUND;
+          maxAttempts++;
+          await logEvent(
+            movie.id,
+            "rendering",
+            `${shot.shot_key}: the provider flagged the generated audio as music; re-rendering with quiet room tone`,
+            { level: "warn" },
+          );
+          continue;
+        }
         const rejected = isContentRejection(String(e.message));
         if (rejected)
           await logEvent(

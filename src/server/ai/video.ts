@@ -84,6 +84,8 @@ export interface RenderPlanInput {
   quality: Quality;
   aspectRatio: string;
   generateAudio: boolean;
+  /** Replaces the shot's SOUND line, e.g. after the provider flagged generated audio. */
+  soundOverride?: string;
   extraDirections?: string[];
   /** Content-rating line appended to the constraints. */
   contentLine?: string;
@@ -326,7 +328,9 @@ export async function buildRenderPlan(req: RenderPlanInput): Promise<RenderPlan>
       : `EMOTION: ${s.emotion}.`,
     `LIGHTING: ${s.lighting}.`,
     describeDialogue(s, nameOf, (c) => audioLabelByCode.get(c), lipsyncLabel),
-    `SOUND: ${[s.ambience, ...s.sound_effects].filter(Boolean).join("; ") || "subtle room tone"}. No background music (the score is added in post).`,
+    req.soundOverride
+      ? `SOUND: ${req.soundOverride}`
+      : `SOUND: ${[s.ambience, ...s.sound_effects].filter(Boolean).join("; ") || "subtle room tone"}. No background music (the score is added in post).`,
     s.continuity.length ? `CONTINUITY: ${s.continuity.join("; ")}.` : "",
     ...(req.extraDirections?.length
       ? [`CORRECTIONS FROM REVIEW: ${req.extraDirections.join("; ")}.`]
