@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { isHumanCharacter } from "@/domain/schemas";
 import type { ProductionBible, Storyboard } from "@/domain/schemas";
 import type { StudioSettings } from "@/domain/settings";
@@ -38,6 +39,23 @@ const VIEW_PROMPTS: Record<(typeof CHARACTER_VIEWS)[number], string> = {
   expressions:
     "Expression sheet: the same character in a 2x2 grid showing delight, jealousy, surprise and smug satisfaction, head and shoulders, plain backdrop.",
 };
+
+/** Reference views for animals: natural four-legged poses, no human framing words. */
+const ANIMAL_VIEW_PROMPTS: Record<(typeof CHARACTER_VIEWS)[number], string> = {
+  front:
+    "Animal reference photo, front view of the face and chest, alert natural expression, looking at camera, plain softly lit warm studio backdrop.",
+  three_quarter:
+    "Animal reference photo, three-quarter view facing left, sitting naturally on its haunches, plain softly lit warm studio backdrop.",
+  side: "Animal reference photo, clean side profile of the head and shoulders, plain softly lit warm studio backdrop.",
+  full_body:
+    "Animal reference photo, full body side view standing naturally on all four legs, whole animal and tail visible, plain softly lit warm studio backdrop.",
+  expressions:
+    "Reference sheet: the same animal in a 2x2 grid showing curious, playful, startled and content natural animal expressions, head and shoulders, plain backdrop.",
+};
+
+function viewPrompt(c: CharacterRow, view: (typeof CHARACTER_VIEWS)[number]): string {
+  return (isHumanCharacter(c.profile) ? VIEW_PROMPTS : ANIMAL_VIEW_PROMPTS)[view];
+}
 
 /** Extra direction for a character who is not human. */
 function speciesLine(c: CharacterRow): string {
@@ -119,7 +137,9 @@ export async function prepareCharacters(
         refs: refAssets,
         aspectRatio: aspect,
         role: "character_ref",
-        purposeKey: `char:${c.id}:${view}:v1`,
+        // Animal keys include the prompt, so a corrected profile yields a fresh image
+        // instead of the cached one; identical prompts still never pay twice.
+        purposeKey: `char:${c.id}:${view}:${isHumanCharacter(c.profile) ? "v1" : `a-${createHash("sha256").update(prompt).digest("hex").slice(0, 12)}`}`,
         universeId: movie.universe_id,
         movieId: movie.id,
         ...(onWait ? { onWait } : {}),
@@ -140,7 +160,7 @@ export async function prepareCharacters(
         );
         await gen(
           view,
-          `${VIEW_PROMPTS[view]} ${identityText(c, defaultWardrobe)}${speciesLine(c)} Style: ${style}. Preserve the exact identity from the reference images. ${RATING_VISUAL[ratingOf(movie, settings)]}`,
+          `${viewPrompt(c, view)} ${identityText(c, defaultWardrobe)}${speciesLine(c)} Style: ${style}. Preserve the exact identity from the reference images. ${RATING_VISUAL[ratingOf(movie, settings)]}`,
           basis,
           view === "full_body" || view === "expressions" ? "9:16" : "3:4",
         );
