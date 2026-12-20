@@ -200,6 +200,9 @@ export async function advanceMovie(movieId: string, ctx: JobContext): Promise<vo
     // 5b. Preview: one cheap frame per shot, approved before any paid video render.
     if (movie.stage === "previewing") {
       if (previewEnabled(movie, settings) && !movie.preview_approved_at) {
+        // A shot edited during preview may bring in a character or place with no sheet yet.
+        await prepareCharacters(movie, movie.storyboard!, bible, settings, ctx.onWait);
+        await prepareSetElements(movie, movie.storyboard!, bible, settings, ctx.onWait);
         const made = await makePreviews(movie, settings, ctx.onWait, (p) =>
           stageProgress(movieId, "previewing", p),
         );

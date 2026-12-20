@@ -388,6 +388,11 @@ const ShotEditSchema = z.object({
   framing: z.string().min(2).optional(),
   emotion: z.string().min(2).optional(),
   lighting: z.string().min(2).optional(),
+  /** Who appears in the shot (character codes from the library). */
+  characters: z
+    .array(z.string().regex(/^CHAR_[A-Z0-9_]+$/))
+    .min(1)
+    .optional(),
   note: z.string().max(1000).optional(),
   regenerate: z.boolean().default(true),
 });
@@ -430,6 +435,11 @@ export async function editShot(movieId: string, shotId: string, input: unknown) 
       );
     if (!spec.characters.includes(d.speaker))
       throw new HttpError(400, `${d.speaker} is not in this shot`);
+  }
+  if (patch.characters) {
+    const known = new Set((await listCharacters(movie.universe_id)).map((c) => c.code));
+    const unknown = patch.characters.filter((c) => !known.has(c));
+    if (unknown.length) throw new HttpError(400, `Unknown characters: ${unknown.join(", ")}`);
   }
   const sql = await db();
   if (inPreview(movie)) {
