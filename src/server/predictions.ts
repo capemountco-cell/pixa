@@ -421,6 +421,26 @@ async function retireTransientFailure(row: PredictionRow): Promise<boolean> {
   return moved.count === 1;
 }
 
+const MAX_CANCELED_RETRIES = 3;
+
+/**
+ * A canceled prediction (its movie was canceled, or a shared universe asset was canceled
+ * along with the movie that first asked for it) may be asked for again by a live movie.
+ * The canceled row is kept under a suffixed purpose key, so any cost stays on the books,
+ * and the new request gets a fresh reservation, which re-checks cancel and budget first.
+ */
+async function retireCanceled(row: PredictionRow): Promise<boolean> {
+  const sql = await db();
+  const [prior] = await sql<{ n: number }[]>`
+    select count(*)::int n from predictions where purpose_key like ${row.purpose_key + "#canceled%"}`;
+  const n = prior?.n ?? 0;
+  if (n >= MAX_CANCELED_RETRIES) return false;
+  const moved = await sql`
+    update predictions set purpose_key = ${`${row.purpose_key}#canceled${n + 1}`}, updated_at = now()
+    where id = ${row.id} and status = 'canceled'`;
+  return moved.count === 1;
+}
+
 /**
  * Run (or resume) a provider prediction identified by purposeKey. Safe to call
  * repeatedly and after a crash: it never submits the same purpose twice.
@@ -440,6 +460,7 @@ export async function runPrediction(opts: RunPredictionOptions): Promise<Predict
     return loadResult(row!, opts);
   }
   if (row?.status === "failed" && (await retireTransientFailure(row))) row = undefined;
+  if (row?.status === "canceled" && (await retireCanceled(row))) row = undefined;
   if (row && (row.status === "failed" || row.status === "canceled" || row.status === "lost")) {
     throw new PredictionFailedError(
       `Prediction ${opts.purposeKey} ${row.status}: ${row.error ?? ""}`,
@@ -601,6 +622,7 @@ export async function runDirectCall(opts: DirectCallOptions): Promise<Prediction
   const sql = await db();
   let row = await getRow(opts.purposeKey);
   if (row?.status === "succeeded") return loadResult(row, { outputMode: "files" });
+  if (row?.status === "canceled" && (await retireCanceled(row))) row = undefined;
   if (row && (row.status === "failed" || row.status === "canceled" || row.status === "lost"))
     throw new PredictionFailedError(`${opts.purposeKey} ${row.status}: ${row.error ?? ""}`, row);
   if (!row)

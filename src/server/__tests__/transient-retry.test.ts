@@ -57,4 +57,43 @@ describe("transient provider failures", () => {
       expect(ok?.status).toBe("succeeded");
     }
   }, 300_000);
+
+  it("lets a live movie re-request a shared prediction that a canceled movie canceled", async () => {
+    // A location's establishing shot belongs to the universe and is shared between movies.
+    // Simulate the first movie being canceled while that image was still generating:
+    // the prediction is canceled and the location never got its reference.
+    const [first] = await sql()<{ params: { referenceAssetIds: string[] } }[]>`
+      select params from movies order by created_at limit 1`;
+    const [shared] = await sql()<{ purpose_key: string }[]>`
+      update predictions set status = 'canceled'
+      where id = (select id from predictions where purpose_key like 'set:%:establishing:%'
+                  and purpose_key not like '%#%' limit 1)
+      returning purpose_key`;
+    expect(shared).toBeDefined();
+    const setId = shared!.purpose_key.split(":")[1]!;
+    await sql()`update set_elements set refs = refs - 'establishing' where id = ${setId}`;
+    const movie = await createMovie({
+      mode: "story",
+      storyline: "Elena lights a candle and smiles.",
+      durationSeconds: 15,
+      quality: "draft",
+      previewBeforeRender: true,
+      referenceAssetIds: first!.params.referenceAssetIds,
+      budgetUsd: 30,
+    });
+    const w = await runUntil(
+      async () =>
+        ["awaiting_approval", "completed", "failed", "paused"].includes(
+          await movieStatus(movie.id),
+        ),
+      { timeoutMs: 240_000 },
+    );
+    await w.stop();
+    expect(await movieStatus(movie.id)).toBe("awaiting_approval");
+    const rows = await sql()<{ purpose_key: string; status: string }[]>`
+      select purpose_key, status from predictions
+      where purpose_key in (${shared!.purpose_key}, ${shared!.purpose_key + "#canceled1"})
+      order by purpose_key`;
+    expect(rows.map((r) => r.status)).toEqual(["succeeded", "canceled"]);
+  }, 300_000);
 });

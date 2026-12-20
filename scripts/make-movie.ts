@@ -55,6 +55,16 @@ async function main() {
     const quality = flag(args, "quality") ?? "standard";
     const budget = flag(args, "budget");
     const refs: string[] = [];
+    // --reuse <movieId>: use that movie's reference assets instead of uploading files,
+    // so the universe's cached analysis and character sheets are reused.
+    const reuse = flag(args, "reuse");
+    if (reuse) {
+      const [m] = await sql()<
+        { params: { referenceAssetIds: string[] } }[]
+      >`select params from movies where id = ${reuse}`;
+      if (!m) throw new Error(`movie ${reuse} not found`);
+      refs.push(...m.params.referenceAssetIds);
+    }
     for (const f of args)
       refs.push(
         (await createAssetFromFile({ filePath: f, filename: path.basename(f), role: "reference" }))
