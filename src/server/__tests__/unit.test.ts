@@ -409,6 +409,7 @@ describe("animal characters", () => {
     expect(line).toContain("Ash is a real domestic cat (British Shorthair)");
     expect(line).not.toContain("Elena");
     expect(line).toMatch(/not human/);
+    expect(line).toMatch(/always safe/);
     expect(animalDirection([{ name: "Elena", profile: {} }])).toBe("");
   });
 });
