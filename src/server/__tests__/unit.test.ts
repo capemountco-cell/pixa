@@ -24,6 +24,7 @@ import {
 } from "@/server/replicate/schema-registry";
 import { fixtureFor } from "@/server/replicate/fixtures";
 import { humanize } from "@/lib/api";
+import { withoutCameraWords } from "@/server/pipeline/preview";
 
 function shot(i: number, over: Partial<Shot> = {}): Shot {
   const id = String(i + 1).padStart(2, "0");
@@ -411,5 +412,16 @@ describe("animal characters", () => {
     expect(line).toMatch(/not human/);
     expect(line).toMatch(/always safe/);
     expect(animalDirection([{ name: "Elena", profile: {} }])).toBe("");
+  });
+});
+
+describe("preview prompts", () => {
+  it("rewrites camera wording so the image model does not draw a camera", () => {
+    const out = withoutCameraWords(
+      "A pet documentary shot on a cinema camera. Static camera. The camera sits on the floor. Cinema camera lenses with shallow depth.",
+    );
+    expect(out).not.toMatch(/camera/i);
+    expect(out).toMatch(/Static view/);
+    expect(out).toMatch(/the view is from the floor/i);
   });
 });

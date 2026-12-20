@@ -331,7 +331,7 @@ export async function buildRenderPlan(req: RenderPlanInput): Promise<RenderPlan>
     ...(req.extraDirections?.length
       ? [`CORRECTIONS FROM REVIEW: ${req.extraDirections.join("; ")}.`]
       : []),
-    `CONSTRAINTS: Only the characters listed appear: no extra people or animals. No film cameras, tripods, lights on stands or crew in the scene. Keep faces, hair, body proportions and wardrobe identical to the references. Anatomically correct hands with five fingers. No on-screen text, captions, subtitles, logos or watermarks.${req.contentLine ? ` ${req.contentLine}` : ""}`,
+    `CONSTRAINTS: Only the characters listed appear: no extra people or animals. Keep faces, hair, body proportions and wardrobe identical to the references. Anatomically correct hands with five fingers. No on-screen text, captions, subtitles, logos or watermarks.${req.contentLine ? ` ${req.contentLine}` : ""}`,
   ].filter(Boolean);
   const prompt = sections.join("\n\n");
 

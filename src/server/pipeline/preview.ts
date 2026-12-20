@@ -49,10 +49,26 @@ export function previewPrompt(
     `Lighting: ${s.lighting}.`,
     shot.preview_note ? `Director's note: ${shot.preview_note}.` : "",
     `Style: ${styleLine}`,
-    `Keep every character's face, hair, body proportions and outfit identical to the reference images. Only the listed characters appear: no extra people or animals. Anatomically correct hands. No text, captions, logos or watermarks. Camera directions describe the shot, not a prop: no film cameras, tripods, lights on stands or crew in the scene. ${contentLine}`,
+    `Keep every character's face, hair, body proportions and outfit identical to the reference images. Only the listed characters appear: no extra people or animals. Anatomically correct hands. No text, captions, logos or watermarks. ${contentLine}`,
   ]
     .filter(Boolean)
+    .map(withoutCameraWords)
     .join(" ");
+}
+
+/**
+ * Image models draw the word "camera" as a prop (a film camera on the floor, a tripod),
+ * and telling them not to makes it worse. A still has no camera move anyway, so camera
+ * directions are rewritten as a point of view before they reach the image model.
+ */
+export function withoutCameraWords(text: string): string {
+  return text
+    .replace(/,?\s*(?:shot|filmed|captured) (?:on|with) (?:an? )?(?:[\w-]+ )?cameras?(?: lens(?:es)?)?/gi, "")
+    .replace(/\b(?:cinema |film |movie |handheld )?camera lens(?:es)?\b/gi, "lens")
+    .replace(/\b(?:the )?(?:cinema |film |movie |handheld )?camera (?:sits|is placed|is) (?:on|at)\b/gi, "the view is from")
+    .replace(/\b(?:cinema |film |movie )?camera\b/gi, "view")
+    .replace(/\bcameras\b/gi, "views")
+    .replace(/\s{2,}/g, " ");
 }
 
 async function makePreview(
