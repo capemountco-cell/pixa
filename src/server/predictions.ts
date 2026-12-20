@@ -396,7 +396,7 @@ export async function loadResult(
 
 /** Provider errors that say the request itself was fine and should simply be sent again. */
 export function isTransientProviderError(message: string | null | undefined): boolean {
-  return /please retry|try again|\(code: PA\)|prediction interrupted|temporarily unavailable/i.test(
+  return /please retry|try again|\(code: PA\)|prediction interrupted|temporarily unavailable|connection reset|ClientPayloadError|payload is not completed/i.test(
     message ?? "",
   );
 }

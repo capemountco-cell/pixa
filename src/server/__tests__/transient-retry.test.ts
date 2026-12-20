@@ -22,6 +22,11 @@ afterAll(async () => h?.teardown());
 describe("transient provider failures", () => {
   it("recognizes errors that ask for a retry", () => {
     expect(isTransientProviderError("Prediction interrupted; please retry (code: PA)")).toBe(true);
+    expect(
+      isTransientProviderError(
+        "Async prediction failed: ClientPayloadError: Response payload is not completed: <TransferEncodingError: 400>. ConnectionResetError(104, 'Connection reset by peer')",
+      ),
+    ).toBe(true);
     expect(isTransientProviderError("E005: content filter rejected the request")).toBe(false);
   });
 

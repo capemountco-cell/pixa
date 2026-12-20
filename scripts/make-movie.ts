@@ -3,7 +3,7 @@
  * Run a worker alongside it (npm run worker) with the same environment.
  *
  *   tsx scripts/make-movie.ts create --duration 15 --rating general --quality standard \
- *       --budget 12 --storyline "..." ref1.jpg ref2.jpg ...
+ *       --budget 12 [--retries 0] [--reuse <movieId>] --storyline "..." ref1.jpg ref2.jpg ...
  *   tsx scripts/make-movie.ts status <movieId>     # status, stage, spend, preview / output files
  *   tsx scripts/make-movie.ts approve <movieId>    # approve the preview frames and render
  *   tsx scripts/make-movie.ts resume <movieId>     # resume a paused or failed movie
@@ -54,6 +54,7 @@ async function main() {
     const rating = flag(args, "rating") === "pg13" ? "pg13" : "general";
     const quality = flag(args, "quality") ?? "standard";
     const budget = flag(args, "budget");
+    const retries = flag(args, "retries");
     const refs: string[] = [];
     // --reuse <movieId>: use that movie's reference assets instead of uploading files,
     // so the universe's cached analysis and character sheets are reused.
@@ -81,6 +82,7 @@ async function main() {
       subtitleLanguages: ["en", "it"],
       referenceAssetIds: refs,
       ...(budget ? { budgetUsd: Number(budget) } : {}),
+      ...(retries !== undefined ? { maxRetriesPerShot: Number(retries) } : {}),
     });
     console.log(`movie ${movie.id} created with ${refs.length} references`);
   } else if (cmd === "status" && args[0]) {
