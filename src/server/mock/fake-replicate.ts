@@ -40,6 +40,8 @@ export interface FakeReplicateOptions {
   latencyScale?: number;
   /** Fail the first render of every Nth distinct prompt (0 = never). */
   failFirstRenderEvery?: number;
+  /** Fail this many of the first language-model predictions with a transient "please retry" error. */
+  interruptFirstLlmCalls?: number;
 }
 
 export interface FakeReplicate {
@@ -132,6 +134,7 @@ export async function startFakeReplicate(opts: FakeReplicateOptions): Promise<Fa
   const scale = opts.latencyScale ?? Number(process.env["MOCK_LATENCY_SCALE"] ?? 1);
   const failEvery =
     opts.failFirstRenderEvery ?? Number(process.env["MOCK_FAIL_FIRST_RENDER_EVERY"] ?? 0);
+  let interruptLlm = opts.interruptFirstLlmCalls ?? 0;
   const preds = new Map<string, MockPrediction>();
   const versionToModel = new Map<string, string>(
     FIXTURES.map((f) => [`mock-${hash(f.model).slice(0, 16)}`, f.model] as [string, string]),
@@ -179,6 +182,10 @@ export async function startFakeReplicate(opts: FakeReplicateOptions): Promise<Fa
     const id = p.id;
     const seed = hash(JSON.stringify(p.input));
     if (fam === "llm") {
+      if (interruptLlm > 0) {
+        interruptLlm--;
+        throw new Error("Prediction interrupted; please retry (code: PA)");
+      }
       const system = String(p.input["system_instruction"] ?? p.input["system_prompt"] ?? "");
       const prompt = String(p.input["prompt"] ?? "");
       const task = (system + "\n" + prompt).match(/TASK: ([a-z_]+)/)?.[1] ?? "unknown";

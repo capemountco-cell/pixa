@@ -29,7 +29,11 @@ export interface Harness {
 /** Fresh database + data dir + fake Replicate for one test file. */
 export async function setupHarness(
   name: string,
-  fakeOpts: { failFirstRenderEvery?: number; latencyScale?: number } = {},
+  fakeOpts: {
+    failFirstRenderEvery?: number;
+    latencyScale?: number;
+    interruptFirstLlmCalls?: number;
+  } = {},
 ): Promise<Harness> {
   const dbName = `pixa_t_${name}_${process.pid}`.toLowerCase().replace(/[^a-z0-9_]/g, "_");
   const admin = postgres(TEST_DB_ADMIN, { max: 1, onnotice: () => {} });
@@ -42,6 +46,7 @@ export async function setupHarness(
     dataDir,
     latencyScale: fakeOpts.latencyScale ?? 0.05,
     failFirstRenderEvery: fakeOpts.failFirstRenderEvery ?? 0,
+    interruptFirstLlmCalls: fakeOpts.interruptFirstLlmCalls ?? 0,
   });
   await closeDb();
   setConfigForTests({

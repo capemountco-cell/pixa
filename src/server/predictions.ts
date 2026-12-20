@@ -394,6 +394,33 @@ export async function loadResult(
   return { row, text: outputText(row.output), assets, raw: row.output };
 }
 
+/** Provider errors that say the request itself was fine and should simply be sent again. */
+export function isTransientProviderError(message: string | null | undefined): boolean {
+  return /please retry|try again|\(code: PA\)|prediction interrupted|temporarily unavailable/i.test(
+    message ?? "",
+  );
+}
+
+const MAX_TRANSIENT_RETRIES = 2;
+
+/**
+ * A prediction that failed with a transient provider error may be sent again, up to
+ * MAX_TRANSIENT_RETRIES times. The failed row is kept under a suffixed purpose key, so its
+ * cost stays on the books and the retry gets a fresh reservation.
+ */
+async function retireTransientFailure(row: PredictionRow): Promise<boolean> {
+  if (!isTransientProviderError(row.error)) return false;
+  const sql = await db();
+  const [prior] = await sql<{ n: number }[]>`
+    select count(*)::int n from predictions where purpose_key like ${row.purpose_key + "#retry%"}`;
+  const n = prior?.n ?? 0;
+  if (n >= MAX_TRANSIENT_RETRIES) return false;
+  const moved = await sql`
+    update predictions set purpose_key = ${`${row.purpose_key}#retry${n + 1}`}, updated_at = now()
+    where id = ${row.id} and status = 'failed'`;
+  return moved.count === 1;
+}
+
 /**
  * Run (or resume) a provider prediction identified by purposeKey. Safe to call
  * repeatedly and after a crash: it never submits the same purpose twice.
@@ -412,6 +439,7 @@ export async function runPrediction(opts: RunPredictionOptions): Promise<Predict
     }
     return loadResult(row!, opts);
   }
+  if (row?.status === "failed" && (await retireTransientFailure(row))) row = undefined;
   if (row && (row.status === "failed" || row.status === "canceled" || row.status === "lost")) {
     throw new PredictionFailedError(
       `Prediction ${opts.purposeKey} ${row.status}: ${row.error ?? ""}`,
