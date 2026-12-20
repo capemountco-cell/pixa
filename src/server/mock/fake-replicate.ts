@@ -46,7 +46,12 @@ export interface FakeReplicate {
   url: string;
   secret: string;
   close: () => Promise<void>;
-  stats: () => { created: number; byModel: Record<string, number> };
+  stats: () => {
+    created: number;
+    byModel: Record<string, number>;
+    /** ElevenLabs stand-in calls by endpoint (tts, design, save, voices). */
+    elevenlabs: Record<string, number>;
+  };
 }
 
 /** Community (non-official) models: Replicate only accepts them via the version endpoint. */
@@ -195,7 +200,8 @@ export async function startFakeReplicate(opts: FakeReplicateOptions): Promise<Fa
         const key = hash(prompt.replace(/CORRECTIONS FROM REVIEW:[\s\S]*?\n\n/, "")).slice(0, 12);
         const n = seenRenderPrompts.get(key) ?? 0;
         seenRenderPrompts.set(key, n + 1);
-        if (n === 0 && parseInt(key.slice(0, 6), 16) % failEvery === 0)
+        // Deterministic: the first render of every Nth distinct prompt fails.
+        if (n === 0 && seenRenderPrompts.size % failEvery === 0)
           throw new Error("E005: mock content filter rejected the request");
       }
       const duration = Math.max(1, Number(p.input["duration"] ?? 5));
@@ -501,6 +507,106 @@ export async function startFakeReplicate(opts: FakeReplicateOptions): Promise<Fa
     return Buffer.concat(chunks);
   }
 
+  // ── ElevenLabs stand-in (same server, under /elevenlabs) ──
+  const eleven: Record<string, number> = {};
+  const savedVoices: {
+    voice_id: string;
+    name: string;
+    category: string;
+    labels: Record<string, string>;
+  }[] = [];
+  const voiceLimit = Number(process.env["MOCK_ELEVENLABS_VOICE_LIMIT"] ?? 10);
+  const LIBRARY = [
+    { voice_id: "mock-lib-f1", name: "Aria", category: "premade", labels: { gender: "female" } },
+    { voice_id: "mock-lib-f2", name: "Bella", category: "premade", labels: { gender: "female" } },
+    { voice_id: "mock-lib-m1", name: "Adam", category: "premade", labels: { gender: "male" } },
+    { voice_id: "mock-lib-m2", name: "Bruno", category: "premade", labels: { gender: "male" } },
+  ];
+  async function speechMp3(text: string, voice: string, file: string): Promise<void> {
+    const words = text.split(/\s+/).filter(Boolean).length;
+    const dur = Math.max(0.8, words / 2.6);
+    const f = 150 + (parseInt(hash(voice).slice(0, 2), 16) % 120);
+    await ffmpeg([
+      "-f",
+      "lavfi",
+      "-t",
+      dur.toFixed(2),
+      "-i",
+      `aevalsrc='0.4*sin(2*PI*(${f}+30*sin(2*PI*4*t))*t)*(0.6+0.4*sin(2*PI*2.5*t))':s=44100`,
+      "-c:a",
+      "libmp3lame",
+      "-b:a",
+      "128k",
+      file,
+    ]);
+  }
+  async function handleElevenLabs(
+    req: IncomingMessage,
+    res: ServerResponse,
+    parts: string[],
+    url: URL,
+  ): Promise<void> {
+    if (!req.headers["xi-api-key"]) return send(res, 401, { detail: "missing xi-api-key" });
+    const [, ver, a, b] = parts; // elevenlabs, v1|v2, ...
+    const body = req.method === "POST" ? JSON.parse((await readBody(req)).toString() || "{}") : {};
+    const tmp = path.join(outDir, `el-${randomBytes(6).toString("hex")}.mp3`);
+    if (req.method === "POST" && ver === "v1" && a === "text-to-speech" && b) {
+      eleven["tts"] = (eleven["tts"] ?? 0) + 1;
+      const known =
+        LIBRARY.some((v) => v.voice_id === b) || savedVoices.some((v) => v.voice_id === b);
+      if (!known) return send(res, 404, { detail: { status: "voice_not_found" } });
+      if (!String(body.text ?? "").trim()) return send(res, 400, { detail: "text required" });
+      await speechMp3(String(body.text), b, tmp);
+      res.writeHead(200, { "content-type": "audio/mpeg" });
+      createReadStream(tmp).pipe(res);
+      return;
+    }
+    if (req.method === "POST" && ver === "v1" && a === "text-to-voice" && b === "design") {
+      eleven["design"] = (eleven["design"] ?? 0) + 1;
+      const text = String(body.text ?? "");
+      if (text.length < 100 || text.length > 1000)
+        return send(res, 422, { detail: "text must be 100-1000 characters" });
+      if (!body.voice_description) return send(res, 422, { detail: "voice_description required" });
+      const id = `gen-${hash(String(body.voice_description)).slice(0, 12)}`;
+      await speechMp3(text, id, tmp);
+      const audio = (await fs.readFile(tmp)).toString("base64");
+      return send(res, 200, {
+        text,
+        previews: [0, 1, 2].map((i) => ({
+          generated_voice_id: `${id}-${i}`,
+          audio_base_64: audio,
+          media_type: "audio/mpeg",
+          duration_secs: 5,
+        })),
+      });
+    }
+    if (req.method === "POST" && ver === "v1" && a === "text-to-voice" && !b) {
+      eleven["save"] = (eleven["save"] ?? 0) + 1;
+      if (savedVoices.length >= voiceLimit)
+        return send(res, 400, {
+          detail: {
+            status: "voice_limit_reached",
+            message: "You have reached your maximum amount of custom voices",
+          },
+        });
+      const v = {
+        voice_id: `mock-voice-${hash(String(body.generated_voice_id)).slice(0, 10)}`,
+        name: String(body.voice_name),
+        category: "generated",
+        labels: (body.labels ?? {}) as Record<string, string>,
+      };
+      savedVoices.push(v);
+      return send(res, 200, v);
+    }
+    if (req.method === "GET" && ver === "v2" && a === "voices") {
+      eleven["voices"] = (eleven["voices"] ?? 0) + 1;
+      const g = url.searchParams.get("gender");
+      const all = [...savedVoices, ...LIBRARY].filter((v) => !g || v.labels["gender"] === g);
+      return send(res, 200, { voices: all, has_more: false, total_count: all.length });
+    }
+    return send(res, 404, { detail: "not found" });
+  }
+
   function send(res: ServerResponse, status: number, body: unknown) {
     res.writeHead(status, { "content-type": "application/json" });
     res.end(JSON.stringify(body));
@@ -517,6 +623,7 @@ export async function startFakeReplicate(opts: FakeReplicateOptions): Promise<Fa
         createReadStream(file).pipe(res);
         return;
       }
+      if (parts[0] === "elevenlabs") return await handleElevenLabs(req, res, parts, url);
       if (parts[0] !== "v1") return send(res, 404, { detail: "not found" });
       // GET /v1/models/{owner}/{name}
       if (req.method === "GET" && parts[1] === "models" && parts.length === 4) {
@@ -661,7 +768,7 @@ export async function startFakeReplicate(opts: FakeReplicateOptions): Promise<Fa
   return {
     url: base,
     secret,
-    stats: () => ({ created, byModel: { ...byModel } }),
+    stats: () => ({ created, byModel: { ...byModel }, elevenlabs: { ...eleven } }),
     close: async () => {
       for (const t of timers) clearTimeout(t);
       await Promise.allSettled([...generating.values()]);

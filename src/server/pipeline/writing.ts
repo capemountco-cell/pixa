@@ -17,6 +17,7 @@ import { logEvent } from "../events";
 import {
   listCharacters,
   listSetElements,
+  addCharacterWardrobe,
   upsertCharacter,
   upsertSetElement,
   type MovieRow,
@@ -28,6 +29,8 @@ import {
   SCREENWRITER_SYSTEM,
   STORYBOARD_SYSTEM,
   DEFAULT_TONE,
+  ratingOf,
+  withRating,
 } from "./prompts";
 import {
   normalizeStoryboard,
@@ -120,7 +123,7 @@ export async function writeScreenplay(
     screenplay = await generateJson({
       task: "adapt_screenplay",
       model: settings.models.planner,
-      system: ADAPTER_SYSTEM,
+      system: withRating(ADAPTER_SYSTEM, ratingOf(movie, settings)),
       prompt: `Adapt the uploaded ${doc.filename} into the screenplay format. Target duration: ${p.durationSeconds}s (use the document's own length if it specifies one).\n\nDOCUMENT:\n${text}`,
       context: { ...sharedContext, source_document: doc.filename },
       schema: ScreenplaySchema,
@@ -138,7 +141,7 @@ export async function writeScreenplay(
     screenplay = await generateJson({
       task: "screenplay",
       model: settings.models.planner,
-      system: SCREENWRITER_SYSTEM,
+      system: withRating(SCREENWRITER_SYSTEM, ratingOf(movie, settings)),
       prompt: `${brief}\nGenre: ${p.genre}. Total duration: ${p.durationSeconds} seconds. Dialogue language: ${p.languages[0] ?? "en"}.\nUse the characters, set elements and style in the context. Write the complete screenplay.`,
       context: sharedContext,
       schema: ScreenplaySchema,
@@ -152,6 +155,10 @@ export async function writeScreenplay(
 
   for (const c of screenplay.new_characters) await upsertCharacter(movie.universe_id, c, []);
   for (const s of screenplay.new_set_elements) await upsertSetElement(movie.universe_id, s, []);
+  for (const w of screenplay.new_wardrobe ?? []) {
+    if (await addCharacterWardrobe(movie.universe_id, w.character, w.item))
+      await logEvent(movie.id, "writing", `New outfit for ${w.character}: ${w.item.name}`);
+  }
   await logEvent(
     movie.id,
     "writing",
@@ -228,7 +235,7 @@ export async function createStoryboard(
   let sb = await generateJson({
     task: "storyboard",
     model: settings.models.planner,
-    system: STORYBOARD_SYSTEM,
+    system: withRating(STORYBOARD_SYSTEM, ratingOf(movie, settings)),
     prompt: `Create the complete shot-by-shot storyboard for "${screenplay.title}". Target ${target.min}–${target.max} shots totalling ${movie.params.durationSeconds}s of edited footage. Vertical 9:16.${followUpload}`,
     context,
     schema: StoryboardSchema,
@@ -252,7 +259,7 @@ export async function createStoryboard(
       await generateJson({
         task: "storyboard_repair",
         model: settings.models.planner,
-        system: REPAIR_SYSTEM,
+        system: withRating(REPAIR_SYSTEM, ratingOf(movie, settings)),
         prompt: `Validation errors:\n${errors.map((e) => `- ${e.shot ?? "storyboard"}: ${e.message}`).join("\n")}\n\nStoryboard:\n${JSON.stringify(sb)}`,
         context: { ...context, errors },
         schema: StoryboardSchema,

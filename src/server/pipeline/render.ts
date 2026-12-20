@@ -28,7 +28,16 @@ import { getModelSchema } from "../replicate/schema-registry";
 import { getMovie, getShot, listShots, listTakes, type MovieRow, type ShotRow } from "../repo";
 import { workDir } from "../storage";
 import { shotReferences } from "./casting";
-import { QC_SYSTEM, DEFAULT_STYLE_DIRECTION } from "./prompts";
+import { previewIsCurrent } from "./preview";
+import { effectiveTtsModel, isElevenModel } from "../ai/voices";
+import {
+  QC_SYSTEM,
+  DEFAULT_STYLE_DIRECTION,
+  RATING_VISUAL,
+  SAFER_RETRY,
+  isContentRejection,
+  ratingOf,
+} from "./prompts";
 
 export function videoModelFor(movie: MovieRow, settings: StudioSettings): string {
   return (
@@ -96,7 +105,7 @@ async function buildDialogueTrack(
   for (const [i, d] of spec.dialogue.entries()) {
     const v = voiceFor(d.speaker);
     const a = await synthesizeSpeech({
-      model: settings.models.tts,
+      model: effectiveTtsModel(settings),
       text: d.text,
       ...(v.voiceId ? { voiceId: v.voiceId } : {}),
       emotion: "auto",
@@ -298,11 +307,26 @@ export async function renderShot(
       // Continuity chaining: continuous shots start on the previous shot's last frame.
       let firstFrame: AssetRow | undefined;
       let mode = shot.spec.generation_mode;
-      if (shot.spec.transition_in === "continuous" && settings.production.chainLastFrame) {
+      const lipsyncDialogue = audioMode === "tts_lipsync" && shot.spec.dialogue.length > 0;
+      if (
+        shot.spec.transition_in === "continuous" &&
+        settings.production.chainLastFrame &&
+        !(lipsyncDialogue && caps.referenceAudios)
+      ) {
         firstFrame = await previousLastFrame(movie, shot);
         if (!firstFrame) mode = "reference";
       } else if (mode === "first_frame" || mode === "extend") {
         mode = "reference";
+      }
+      // The approved preview frame steers composition (reference mode), or opens the clip
+      // on models that only take a first frame.
+      const preview =
+        settings.production.renderFromPreview && previewIsCurrent(shot)
+          ? await getAsset(shot.preview_asset_id!)
+          : undefined;
+      if (mode === "reference" && !caps.referenceImages && caps.firstFrame && preview) {
+        firstFrame = preview;
+        mode = "first_frame";
       }
       // Models without reference-image support get a composed opening keyframe instead.
       if (mode === "reference" && !caps.referenceImages && caps.firstFrame && refs.length) {
@@ -327,9 +351,10 @@ export async function renderShot(
               settings,
               (code) => {
                 const c = characters.find((x) => x.code === code);
-                return c?.profile.voice.tts_voice_id
-                  ? { voiceId: c.profile.voice.tts_voice_id }
-                  : {};
+                const id = isElevenModel(effectiveTtsModel(settings))
+                  ? c?.profile.voice.elevenlabs_voice_id
+                  : c?.profile.voice.tts_voice_id;
+                return id ? { voiceId: id } : {};
               },
               onWait,
             )
@@ -340,7 +365,19 @@ export async function renderShot(
         shot: shot.spec,
         mode,
         styleLine,
-        refs,
+        refs:
+          preview && mode === "reference"
+            ? [
+                {
+                  code: "APPROVED_PREVIEW",
+                  kind: "composition" as const,
+                  name: "approved preview",
+                  view: "composition",
+                  asset: preview,
+                },
+                ...refs,
+              ]
+            : refs,
         voiceRefs: audioMode === "native" ? [] : voices,
         ...(dialogueAudio ? { dialogueAudio } : {}),
         ...(firstFrame ? { firstFrame } : {}),
@@ -348,6 +385,7 @@ export async function renderShot(
         aspectRatio: "9:16",
         generateAudio: true,
         extraDirections,
+        contentLine: RATING_VISUAL[ratingOf(movie, settings)],
         ...(attempt > 1 ? { seed: 1000 + attempt * 7919 + shot.order_index } : {}),
       });
       for (const w of plan.warnings)
@@ -392,9 +430,17 @@ export async function renderShot(
           { level: "warn" },
         );
         await recordFailedTake(shot, attempt, e.prediction.id, String(e.message));
+        const rejected = isContentRejection(String(e.message));
+        if (rejected)
+          await logEvent(
+            movie.id,
+            "rendering",
+            `${shot.shot_key}: the provider's content filter rejected this shot; retrying it toned down`,
+            { level: "warn" },
+          );
         extraDirections = [
-          "Keep the content tasteful and within platform guidelines",
-          ...extraDirections,
+          rejected ? SAFER_RETRY : "Keep the content tasteful and within platform guidelines",
+          ...extraDirections.filter((d) => d !== SAFER_RETRY),
         ].slice(0, 6);
         continue;
       }

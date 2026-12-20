@@ -8,7 +8,42 @@ export const DEFAULT_STYLE_DIRECTION = `Premium cinematic 3D animated feature-fi
 
 export const DEFAULT_TONE = `Romantic comedy with playful misunderstandings, jealousy and comedic rivalry, unexpected story reversals and an emotionally satisfying ending with a final punchline.`;
 
-export const CONTENT_GUIDELINES = `Tasteful and suggestive at most: no nudity, no sexual acts, no graphic violence. Romance is conveyed through glances, wit and comedic tension. Characters are adults.`;
+export const CONTENT_GUIDELINES = `No nudity, no sexual acts, no graphic violence. Every character is a clearly adult person.`;
+
+export type ContentRating = "general" | "pg13";
+
+/** Rating rules for the writers' room (appended to their system prompts). */
+export const RATING_GUIDELINES: Record<ContentRating, string> = {
+  general: `CONTENT RATING — GENERAL AUDIENCES: everyday, modest wardrobe; romance through glances, wit and comedic tension, at most a quick kiss; no suggestive framing or innuendo-heavy staging.`,
+  pg13: `CONTENT RATING — PG-13 (the range of mainstream animated series and fashion/fitness ads): flattering and revealing-but-covered outfits are allowed — swimwear, lingerie-style sleepwear, fitness wear, evening wear with visible cleavage; flirtation, kissing and romantic tension; beach, pool, spa, gym and morning-after-style settings (characters dressed). NEVER: nudity, exposed nipples or genitals, see-through clothing, sexual acts or simulated sex, groping, or shots framed to isolate breasts, buttocks or crotch. Every character is a clearly adult person who looks 25 or older; never anyone who looks young.`,
+};
+
+/** Short rating line for image and video prompts. */
+export const RATING_VISUAL: Record<ContentRating, string> = {
+  general: `Family-friendly: modest everyday wardrobe, tasteful framing.`,
+  pg13: `PG-13: adults who look 25+; swimwear, lingerie-style or fitness outfits allowed but fully covering chest and groin; no nudity, no see-through fabric, no sexual activity; tasteful, flattering framing.`,
+};
+
+/** Extra direction after a provider's content filter rejected a request. */
+export const SAFER_RETRY = `The previous attempt was rejected by the provider's content filter. Make it clearly tasteful: more coverage in the wardrobe (add a cover-up, robe or jacket where needed), relaxed non-suggestive poses, wider and less body-focused framing.`;
+
+export function ratingOf(
+  movie: { params: { contentRating?: ContentRating | undefined } },
+  settings: { production: { contentRating: ContentRating } },
+): ContentRating {
+  return movie.params.contentRating ?? settings.production.contentRating;
+}
+
+/** Recognise a provider content-filter rejection (Replicate E005 "flagged as sensitive", etc.). */
+export function isContentRejection(message: string): boolean {
+  return /\bE005\b|flagged as sensitive|sensitive content|nsfw|content (policy|filter|moderation)|safety (check|system|filter)|inappropriate content/i.test(
+    message,
+  );
+}
+
+export function withRating(system: string, rating: ContentRating): string {
+  return `${system}\n${RATING_GUIDELINES[rating]}`;
+}
 
 export const ANALYST_SYSTEM = `You are the creative director and reference analyst of an animation studio. You study reference footage, stills, transcripts and production documents and turn them into a precise, reusable production bible.
 
@@ -28,7 +63,7 @@ Rules:
 - Plant every payoff earlier (setups and callbacks). The twist must be surprising yet fair.
 - Keep the cast small (2–4 characters) and locations few (1–3) for a short film.
 - Use existing characters (by code) and keep them in character; preserve their identities. Invent new characters or locations only if the story needs them, and then define them fully in new_characters / new_set_elements.
-- Wardrobe ids must come from each character's wardrobe list (or a new wardrobe you define for a new character). Change wardrobe only when the story requires it.
+- Wardrobe ids must come from each character's wardrobe list, a wardrobe you define for a new character, or a new outfit for an existing character listed in new_wardrobe (e.g. swimwear for a beach scene). Change wardrobe only when the story requires it.
 - Scene target_seconds must add up to the requested duration (±5%).
 - Never copy the plot of any provided example; it only demonstrates format and quality.
 ${CONTENT_GUIDELINES}`;

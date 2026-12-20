@@ -17,6 +17,7 @@ import { estimateMovieCost } from "../pipeline/cost-estimate";
 import {
   cancelMovie,
   createMovie,
+  JOB_ADVANCE,
   JOB_EXPORT,
   JOB_RENDER,
   resumeMovie,
@@ -38,6 +39,7 @@ import { getSettings, saveSettings } from "../settings";
 import { refreshPricing, getPricing } from "../replicate/pricing";
 import { getModelSchema } from "../replicate/schema-registry";
 import { HttpError, notFound } from "./http";
+import { effectiveTtsModel } from "../ai/voices";
 
 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024;
 
@@ -322,6 +324,12 @@ export async function movieDetail(id: string) {
       exportVersion: movie.export_version,
       subtitleTracks,
       cancelRequested: movie.cancel_requested,
+      previewApprovedAt: movie.preview_approved_at,
+      contentRating: movie.params.contentRating ?? (await getSettings()).production.contentRating,
+      finishEstimateUsd:
+        movie.status === "awaiting_approval"
+          ? (await estimateMovieCost(movie.params, await getSettings())).toFinish
+          : null,
     },
     stages: STAGES,
     shots: shots.map((s) => ({
@@ -335,6 +343,9 @@ export async function movieDetail(id: string) {
       error: s.error,
       bestTakeId: s.best_take_id,
       thumbnailUrl: s.thumbnail_asset_id ? `/api/media/${s.thumbnail_asset_id}` : null,
+      previewUrl: s.preview_asset_id ? `/api/media/${s.preview_asset_id}` : null,
+      previewCurrent: !!s.preview_asset_id && s.preview_spec_version === s.spec_version,
+      previewNote: s.preview_note,
       spec: s.spec,
       takes: takes
         .filter((t) => t.shot_id === s.id)
@@ -421,6 +432,21 @@ export async function editShot(movieId: string, shotId: string, input: unknown) 
       throw new HttpError(400, `${d.speaker} is not in this shot`);
   }
   const sql = await db();
+  if (inPreview(movie)) {
+    // Before approval only the preview frame is redrawn; nothing is rendered.
+    await sql.begin(async (tx) => {
+      await tx`update shots set spec = ${pgJson(spec)}, spec_version = spec_version + 1,
+        preview_note = ${note ?? shot.preview_note}, updated_at = now() where id = ${shotId}`;
+      const sb = {
+        ...movie.storyboard!,
+        shots: movie.storyboard!.shots.map((s) => (s.shot_id === spec.shot_id ? spec : s)),
+      };
+      await tx`update movies set storyboard = ${pgJson(sb)}, updated_at = now() where id = ${movieId}`;
+    });
+    await logEvent(movieId, "previewing", `Shot ${shot.shot_key} edited — redrawing its preview`);
+    await restartPreview(movieId);
+    return { ok: true };
+  }
   await sql.begin(async (tx) => {
     await tx`update shots set spec = ${pgJson(spec)},
       spec_version = spec_version + ${regenerate ? 1 : 0},
@@ -449,6 +475,55 @@ export async function editShot(movieId: string, shotId: string, input: unknown) 
     });
     await scheduleReexport(fresh, 5_000);
   }
+  return { ok: true };
+}
+
+/** True while the movie waits on (or is drawing) its preview and has not been approved. */
+function inPreview(movie: MovieRow): boolean {
+  return (
+    !movie.preview_approved_at &&
+    (movie.status === "awaiting_approval" || movie.stage === "previewing")
+  );
+}
+
+async function restartPreview(movieId: string) {
+  const sql = await db();
+  await sql`update movies set status = 'running', stage = 'previewing', updated_at = now()
+    where id = ${movieId} and status in ('awaiting_approval','running')`;
+  await enqueue(JOB_ADVANCE, { movieId, dedupeKey: `advance:${movieId}` });
+}
+
+/** Redraw one shot's preview frame, optionally with a director's note. */
+export async function redoPreview(movieId: string, shotId: string, input: { note?: string }) {
+  const movie = await getMovie(movieId);
+  if (!movie) notFound("Movie not found");
+  if (!inPreview(movie)) throw new HttpError(409, "This movie is past the preview stage");
+  const shot = await getShot(shotId);
+  if (!shot || shot.movie_id !== movieId) notFound("Shot not found");
+  const note = input.note?.trim() ? input.note.trim().slice(0, 1000) : shot.preview_note;
+  const sql = await db();
+  await sql`update shots set preview_rev = preview_rev + 1, preview_note = ${note},
+    preview_asset_id = null, updated_at = now() where id = ${shotId}`;
+  await logEvent(
+    movieId,
+    "previewing",
+    `Redrawing preview for ${shot.shot_key}${note ? ` — note: ${note}` : ""}`,
+  );
+  await restartPreview(movieId);
+  return { ok: true };
+}
+
+/** Approve the preview: rendering (the expensive part) starts now. */
+export async function approvePreview(movieId: string) {
+  const movie = await getMovie(movieId);
+  if (!movie) notFound("Movie not found");
+  if (movie.status !== "awaiting_approval")
+    throw new HttpError(409, "There is no preview waiting for approval");
+  const sql = await db();
+  await sql`update movies set preview_approved_at = now(), status = 'running', stage = 'rendering',
+    stage_progress = 0, updated_at = now() where id = ${movieId} and status = 'awaiting_approval'`;
+  await logEvent(movieId, "rendering", "Preview approved — rendering the movie");
+  await enqueue(JOB_ADVANCE, { movieId, dedupeKey: `advance:${movieId}` });
   return { ok: true };
 }
 
@@ -597,6 +672,8 @@ export async function movieAction(movieId: string, input: Record<string, unknown
         await enqueue(JOB_EXPORT, { movieId, dedupeKey: `export:${movieId}` });
       return { ok: true };
     }
+    case "approve_preview":
+      return approvePreview(movieId);
     case "export":
       return reexport(movieId);
     case "timeline":
@@ -628,6 +705,10 @@ export async function shotAction(movieId: string, shotId: string, input: Record<
       ...(typeof input["note"] === "string" ? { note: input["note"] } : {}),
     });
   if (action === "select_take") return selectTake(movieId, shotId, String(input["takeId"] ?? ""));
+  if (action === "redo_preview")
+    return redoPreview(movieId, shotId, {
+      ...(typeof input["note"] === "string" ? { note: input["note"] } : {}),
+    });
   throw new HttpError(400, `Unknown shot action "${action}"`);
 }
 
@@ -848,6 +929,8 @@ export async function status() {
   return {
     providerMode: cfg.providerMode,
     replicateTokenConfigured: !!cfg.replicateApiToken, // boolean only — the token never leaves the server
+    elevenlabsConfigured: !!process.env["ELEVENLABS_API_KEY"], // boolean only
+    voiceModel: effectiveTtsModel(await getSettings()),
     webhooksEnabled: !!cfg.publicBaseUrl,
     publicBaseUrl: cfg.publicBaseUrl ?? null,
     workersOnline: workers.length,

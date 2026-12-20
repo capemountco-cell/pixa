@@ -206,4 +206,16 @@ alter table jobs add column if not exists rerun_requested boolean not null defau
 alter table jobs add column if not exists rerun_at timestamptz;
 `,
   },
+  {
+    id: 3,
+    name: "shot_previews",
+    sql: `
+-- One preview frame per shot, approved by the user before any paid video render.
+alter table shots add column if not exists preview_asset_id uuid references assets(id) on delete set null;
+alter table shots add column if not exists preview_spec_version int;
+alter table shots add column if not exists preview_rev int not null default 0;
+alter table shots add column if not exists preview_note text;
+alter table movies add column if not exists preview_approved_at timestamptz;
+`,
+  },
 ];

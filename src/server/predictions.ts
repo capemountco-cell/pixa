@@ -540,3 +540,98 @@ export async function applyWebhook(p: ReplicatePrediction): Promise<boolean> {
 }
 
 export { probe };
+
+export interface DirectCallOptions {
+  purposeKey: string;
+  purpose: string;
+  movieId?: string | null;
+  shotId?: string | null;
+  universeId?: string | null;
+  /** Ledger provider name, e.g. "elevenlabs". */
+  provider: string;
+  model: string;
+  /** What is sent (recorded for audit; must not contain secrets). */
+  input: Record<string, unknown>;
+  estimate: CostEstimate;
+  costBasis: string;
+  outputRole: string;
+  outputExt: string;
+  /** Performs the provider call and returns the output file bytes (plus asset metadata). */
+  produce: () => Promise<Buffer | { bytes: Buffer; meta: Record<string, unknown> }>;
+  /** Non-retryable provider errors fail the ledger row instead of leaving it open. */
+  isPermanentError?: (e: unknown) => boolean;
+}
+
+/**
+ * Ledger wrapper for synchronous providers that are not Replicate (ElevenLabs).
+ * Same guarantees as runPrediction where the provider allows: budget, pause and
+ * cancel checks before spending, one row per purpose, the result kept and reused.
+ * A crash during the call itself can repeat that one call (the provider offers no
+ * idempotency key); the cost of a repeated speech line is a few cents at most.
+ */
+export async function runDirectCall(opts: DirectCallOptions): Promise<PredictionResult> {
+  const sql = await db();
+  let row = await getRow(opts.purposeKey);
+  if (row?.status === "succeeded") return loadResult(row, { outputMode: "files" });
+  if (row && (row.status === "failed" || row.status === "canceled" || row.status === "lost"))
+    throw new PredictionFailedError(`${opts.purposeKey} ${row.status}: ${row.error ?? ""}`, row);
+  if (!row)
+    row = await reserve(
+      {
+        purposeKey: opts.purposeKey,
+        purpose: opts.purpose,
+        movieId: opts.movieId ?? null,
+        shotId: opts.shotId ?? null,
+        universeId: opts.universeId ?? null,
+        model: opts.model,
+        input: opts.input,
+        estimate: opts.estimate,
+        outputMode: "files",
+      },
+      hashInput(opts.model, opts.input),
+    );
+  if (await isCanceled(opts.movieId)) {
+    await sql`update predictions set status = 'canceled', updated_at = now() where id = ${row.id}`;
+    throw new CanceledError();
+  }
+  await sql`update predictions set provider = ${opts.provider}, status = 'processing',
+    submitted_at = coalesce(submitted_at, now()), updated_at = now() where id = ${row.id}`;
+  let bytes: Buffer;
+  let extraMeta: Record<string, unknown> = {};
+  try {
+    const out = await opts.produce();
+    if (Buffer.isBuffer(out)) bytes = out;
+    else {
+      bytes = out.bytes;
+      extraMeta = out.meta;
+    }
+  } catch (e) {
+    if (opts.isPermanentError?.(e)) {
+      const msg = String((e as Error).message ?? e).slice(0, 4000);
+      await sql`update predictions set status = 'failed', error = ${msg}, completed_at = now(), updated_at = now() where id = ${row.id}`;
+      throw new PredictionFailedError(msg, (await getRow(opts.purposeKey))!);
+    }
+    throw e; // transient: the row stays open and the next attempt calls again
+  }
+  const dir = await workDir("direct", row.id);
+  const file = path.join(dir, `${opts.purpose}${opts.outputExt}`);
+  try {
+    await fs.writeFile(file, bytes);
+    const asset = await createAssetFromFile({
+      filePath: file,
+      filename: `${opts.purposeKey.replace(/[^a-zA-Z0-9_-]+/g, "_").slice(-80)}${opts.outputExt}`,
+      role: opts.outputRole,
+      movieId: opts.movieId ?? null,
+      universeId: opts.universeId ?? null,
+      meta: { ...extraMeta, provider: opts.provider, model: opts.model },
+    });
+    const [done] = await sql<PredictionRow[]>`
+      update predictions set status = 'succeeded', output_asset_ids = ${[asset.id]}::uuid[],
+        confirmed_cost = ${opts.estimate.usd}, cost_basis = ${opts.costBasis},
+        completed_at = now(), updated_at = now()
+      where id = ${row.id} returning *`;
+    return loadResult(done!, { outputMode: "files" });
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+}

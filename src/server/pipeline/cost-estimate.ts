@@ -3,10 +3,15 @@ import type { MovieParams, StudioSettings } from "@/domain/settings";
 import { getModelSchema } from "../replicate/schema-registry";
 import { estimate, round, type CostEstimate } from "../replicate/pricing";
 import { pickResolution, videoCapabilities } from "../ai/video";
+import { effectiveTtsModel, elevenEstimate, isElevenModel } from "../ai/voices";
 
 export interface MovieCostEstimate {
   total: number;
-  lines: { label: string; usd: number; detail: string }[];
+  /** Spend up to and including the preview frames (what you pay before approving). */
+  toPreview: number;
+  /** Spend after approval: video, QC, sound and export. */
+  toFinish: number;
+  lines: { label: string; usd: number; detail: string; phase: "preview" | "finish" }[];
   assumptions: string[];
   pricingSources: {
     model: string;
@@ -40,12 +45,14 @@ export async function estimateMovieCost(
   const chars = Math.max(2, params.characterIds.length || 3);
   const lines: MovieCostEstimate["lines"] = [];
   const sources: MovieCostEstimate["pricingSources"] = [];
+  let phase: "preview" | "finish" = "preview";
   const add = (label: string, e: CostEstimate, detail: string, model: string) => {
-    lines.push({ label, usd: e.usd, detail });
+    lines.push({ label, usd: e.usd, detail, phase });
     if (!sources.some((s) => s.model === model))
       sources.push({ model, source: e.source, retrievedAt: e.retrievedAt, unknown: e.unknown });
   };
 
+  phase = "finish";
   add(
     "Video rendering",
     await estimate(
@@ -56,6 +63,7 @@ export async function estimateMovieCost(
     `${videoModel} · ${resolution} · ~${Math.round(renderedSeconds)}s incl. ${Math.round(retryRate * 100)}% expected retries`,
     videoModel,
   );
+  phase = "preview";
   const images = chars * 5 + 3;
   add(
     "Reference images",
@@ -66,6 +74,16 @@ export async function estimateMovieCost(
     `${settings.models.image} · up to ${images} images (only missing references are generated)`,
     settings.models.image,
   );
+  if (params.previewBeforeRender ?? settings.production.previewBeforeRender)
+    add(
+      "Preview frames",
+      await estimate(settings.models.image, {
+        image_output_count: shots,
+        predict_time_seconds: shots * 20,
+      }),
+      `${settings.models.image} · one frame per shot, reviewed before any video is rendered`,
+      settings.models.image,
+    );
   const qcCalls = shots * (1 + retryRate);
   const planIn = 60_000 + 40_000 + 30_000 + qcCalls * (8 * 300 + 6 * 1100 + 2500);
   const planOut = 8_000 + 10_000 + 16_000 + qcCalls * 900;
@@ -79,18 +97,25 @@ export async function estimateMovieCost(
     `${settings.models.planner} · ~${Math.round(planIn / 1000)}k in / ${Math.round(planOut / 1000)}k out tokens`,
     settings.models.planner,
   );
+  phase = "finish";
   const audioMode = params.audioMode ?? settings.production.audioMode;
   if (audioMode !== "native") {
-    const chars2 = audioMode === "tts_lipsync" ? params.durationSeconds * 10 : chars * 120;
+    const tts = effectiveTtsModel(settings);
+    // ~2.5 spoken words/s ≈ 14 characters/s of dialogue, about 60% of runtime spoken.
+    const lineChars = audioMode === "tts_lipsync" ? Math.round(params.durationSeconds * 8.5) : 0;
+    const sampleChars = chars * 330; // voice design + one sample per character (first use only)
+    const chars2 = lineChars + sampleChars;
     add(
       "Voices",
-      await estimate(settings.models.tts, {
-        token_input_count: chars2,
-        character_input_count: chars2,
-        predict_time_seconds: 30,
-      }),
-      `${settings.models.tts} · ${audioMode === "tts_lipsync" ? "all dialogue lines" : "one voice reference per character"}`,
-      settings.models.tts,
+      isElevenModel(tts)
+        ? elevenEstimate(tts.slice("elevenlabs/".length), chars2)
+        : await estimate(tts, {
+            token_input_count: chars2,
+            character_input_count: chars2,
+            predict_time_seconds: 30,
+          }),
+      `${isElevenModel(tts) ? `ElevenLabs ${tts.slice("elevenlabs/".length)}` : tts} · ${audioMode === "tts_lipsync" ? "every dialogue line, lip-synced" : "one voice reference per character"}${isElevenModel(tts) ? " · list price; your plan uses credits" : ""}`,
+      tts,
     );
   }
   if (settings.production.addScore)
@@ -123,6 +148,8 @@ export async function estimateMovieCost(
   );
   return {
     total: round(lines.reduce((a, l) => a + l.usd, 0)),
+    toPreview: round(lines.filter((l) => l.phase === "preview").reduce((a, l) => a + l.usd, 0)),
+    toFinish: round(lines.filter((l) => l.phase === "finish").reduce((a, l) => a + l.usd, 0)),
     lines,
     assumptions: [
       `${shots} shots averaging ~7s`,

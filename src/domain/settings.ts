@@ -9,7 +9,8 @@ export const StudioSettingsSchema = z.object({
     vision: z.string().default("google/gemini-3-pro"),
     image: z.string().default("bytedance/seedream-4.5"),
     transcription: z.string().default("openai/whisper"),
-    tts: z.string().default("minimax/speech-2.6-hd"),
+    /** "elevenlabs/<model_id>" uses ElevenLabs (needs ELEVENLABS_API_KEY); otherwise a Replicate model. */
+    tts: z.string().default("elevenlabs/eleven_multilingual_v2"),
     music: z.string().default("stability-ai/stable-audio-2.5"),
     sfx: z.string().default("stability-ai/stable-audio-2.5"),
   }),
@@ -24,6 +25,11 @@ export const StudioSettingsSchema = z.object({
     exportHeight: z.number().int().default(1920),
     colorGrade: z.enum(["none", "warm_golden", "soft_film", "teal_orange"]).default("warm_golden"),
     burnInSubtitles: z.boolean().default(false),
+    contentRating: z.enum(["general", "pg13"]).default("general"),
+    /** Stop after the storyboard with one preview frame per shot, and render only after approval. */
+    previewBeforeRender: z.boolean().default(true),
+    /** Give the video model the approved preview frame as a composition reference. */
+    renderFromPreview: z.boolean().default(true),
     /**
      * Put caption tracks inside the MP4. Off by default: MP4 always flags the first text
      * track as enabled, and some players then show it automatically. SRT/VTT files are
@@ -31,7 +37,7 @@ export const StudioSettingsSchema = z.object({
      */
     embedSubtitleTracks: z.boolean().default(false),
     /** native: Seedance dialogue; voice_refs: Seedance + per-character reference audio; tts_lipsync: TTS lines driven into Seedance lip-sync */
-    audioMode: z.enum(["native", "voice_refs", "tts_lipsync"]).default("voice_refs"),
+    audioMode: z.enum(["native", "voice_refs", "tts_lipsync"]).default("tts_lipsync"),
     addScore: z.boolean().default(true),
     addPostSfx: z.boolean().default(true),
     chainLastFrame: z.boolean().default(true),
@@ -93,6 +99,8 @@ export const MovieParamsSchema = z.object({
   subtitleLanguages: z.array(z.string()).default(["en"]),
   /** Burn captions into the picture. Off unless chosen; soft tracks are always optional. */
   burnInSubtitles: z.boolean().optional(),
+  contentRating: z.enum(["general", "pg13"]).optional(),
+  previewBeforeRender: z.boolean().optional(),
   quality: z.enum(["draft", "standard", "premium"]).default("standard"),
   budgetUsd: z.number().positive().optional(),
   maxRetriesPerShot: z.number().int().min(0).max(6).optional(),
@@ -110,6 +118,7 @@ export const STAGES = [
   { key: "storyboarding", label: "Creating storyboard" },
   { key: "characters", label: "Preparing character assets" },
   { key: "locations", label: "Preparing locations" },
+  { key: "previewing", label: "Preview for approval" },
   { key: "rendering", label: "Rendering scenes" },
   { key: "reviewing", label: "Reviewing quality" },
   { key: "regenerating", label: "Regenerating failed scenes" },

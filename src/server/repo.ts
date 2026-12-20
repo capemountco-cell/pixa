@@ -76,7 +76,8 @@ export interface MovieRow {
   universe_id: string;
   title: string;
   mode: "automatic" | "story" | "storyboard";
-  status: "queued" | "running" | "paused" | "completed" | "failed" | "canceled";
+  status:
+    "queued" | "running" | "awaiting_approval" | "paused" | "completed" | "failed" | "canceled";
   stage: string;
   stage_progress: number;
   params: MovieParams;
@@ -85,6 +86,7 @@ export interface MovieRow {
   storyboard_version: number;
   edit: MovieEdit;
   pause_reason: string | null;
+  preview_approved_at: Date | null;
   error: string | null;
   cancel_requested: boolean;
   final_asset_id: string | null;
@@ -116,6 +118,10 @@ export interface ShotRow {
   qc_score: number | null;
   error: string | null;
   thumbnail_asset_id: string | null;
+  preview_asset_id: string | null;
+  preview_spec_version: number | null;
+  preview_rev: number;
+  preview_note: string | null;
   created_at: Date;
   updated_at: Date;
 }
@@ -223,6 +229,22 @@ export async function upsertCharacter(
     insert into characters (universe_id, code, name, profile, refs)
     values (${universeId}, ${profile.code}, ${profile.name}, ${json(profile)}, ${json(refs)}) returning *`;
   return row!;
+}
+
+/** Add an outfit to a character's wardrobe (allowed even for approved, locked profiles). */
+export async function addCharacterWardrobe(
+  universeId: string,
+  characterCode: string,
+  item: { id: string; name: string; description: string },
+): Promise<boolean> {
+  const sql = await db();
+  const [c] = await sql<
+    CharacterRow[]
+  >`select * from characters where universe_id = ${universeId} and code = ${characterCode} for update`;
+  if (!c || c.profile.wardrobe.some((w) => w.id === item.id)) return false;
+  const profile = { ...c.profile, wardrobe: [...c.profile.wardrobe, item] };
+  await sql`update characters set profile = ${json(profile)}, updated_at = now() where id = ${c.id}`;
+  return true;
 }
 
 export async function upsertSetElement(

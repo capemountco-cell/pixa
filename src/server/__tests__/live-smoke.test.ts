@@ -5,10 +5,14 @@
  *
  *   PIXA_LIVE_SMOKE=1 REPLICATE_API_TOKEN=r8_... PIXA_LIVE_BUDGET=6 npm run smoke:live
  *
- * It (1) fetches the live schemas of every configured model and checks the
- * adapter still produces valid inputs, then (2) produces a 10-second draft
- * movie end to end within PIXA_LIVE_BUDGET dollars (default $6). The data
- * directory is kept so the output can be inspected.
+ * It (1) fetches the live schemas of every configured Replicate model and checks the
+ * adapter still produces valid inputs, then (2) produces a 10-second draft movie end
+ * to end within PIXA_LIVE_BUDGET dollars (default $6): it stops at the preview, approves
+ * it and renders. With ELEVENLABS_API_KEY set, voices come from ElevenLabs.
+ *
+ * Optional: PIXA_LIVE_RATING=general|pg13 (default general), PIXA_LIVE_STORYLINE,
+ * PIXA_LIVE_STOP_AT_PREVIEW=1 (stop after the preview frames; nothing is rendered).
+ * The data directory is kept so the output can be inspected.
  */
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -25,6 +29,7 @@ import { resetStorageForTests } from "@/server/storage";
 import { getSettings } from "@/server/settings";
 import { createMovie } from "@/server/pipeline/orchestrator";
 import { getMovie } from "@/server/repo";
+import { approvePreview } from "@/server/api/studio";
 import { assetPath, getAsset } from "@/server/assets";
 import { probe } from "@/server/media/ffmpeg";
 import { makeReferences, movieStatus, runUntil, TEST_DB_ADMIN } from "@/test/server-harness";
@@ -64,6 +69,7 @@ describe.skipIf(!enabled)("LIVE Replicate smoke test", () => {
   it("reads live model schemas", async () => {
     const s = await getSettings();
     for (const model of new Set(Object.values(s.models))) {
+      if (model.startsWith("elevenlabs/")) continue; // not a Replicate model
       const info = await getModelSchema(model, { forceRefresh: true });
       expect(info.source, model).toBe("api");
       expect(Object.keys(info.input.properties ?? {}).length, model).toBeGreaterThan(0);
@@ -83,7 +89,11 @@ describe.skipIf(!enabled)("LIVE Replicate smoke test", () => {
       const refs = await makeReferences(dataDir);
       const movie = await createMovie({
         mode: "story",
-        storyline: "A tiny test scene: Elena lights a candle and smiles at the camera.",
+        storyline:
+          process.env["PIXA_LIVE_STORYLINE"] ??
+          "A tiny test scene: Elena lights a candle and smiles at the camera.",
+        contentRating: process.env["PIXA_LIVE_RATING"] === "pg13" ? "pg13" : "general",
+        previewBeforeRender: true,
         durationSeconds: 10,
         quality: "draft",
         languages: ["en"],
@@ -92,11 +102,29 @@ describe.skipIf(!enabled)("LIVE Replicate smoke test", () => {
         budgetUsd: budget,
         maxRetriesPerShot: 0,
       });
+      const ended = ["completed", "failed", "paused", "canceled"];
       const w = await runUntil(
-        async () =>
-          ["completed", "failed", "paused", "canceled"].includes(await movieStatus(movie.id)),
-        { timeoutMs: 40 * 60_000, workerId: "live-smoke" },
+        async () => [...ended, "awaiting_approval"].includes(await movieStatus(movie.id)),
+        { timeoutMs: 20 * 60_000, workerId: "live-smoke" },
       );
+      if ((await movieStatus(movie.id)) === "awaiting_approval") {
+        const frames = await sql()<{ shot_key: string; preview_asset_id: string }[]>`
+          select shot_key, preview_asset_id from shots where movie_id = ${movie.id} order by order_index`;
+        for (const f of frames)
+          console.log(
+            `preview ${f.shot_key}: ${await assetPath((await getAsset(f.preview_asset_id))!)}`,
+          );
+        if (process.env["PIXA_LIVE_STOP_AT_PREVIEW"] === "1") {
+          await w.stop();
+          expect(frames.every((f) => f.preview_asset_id)).toBe(true);
+          return;
+        }
+        await approvePreview(movie.id);
+        await runUntil(async () => ended.includes(await movieStatus(movie.id)), {
+          timeoutMs: 40 * 60_000,
+          worker: w,
+        });
+      }
       await w.stop();
       const m = (await getMovie(movie.id))!;
       const log =

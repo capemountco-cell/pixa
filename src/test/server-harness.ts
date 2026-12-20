@@ -60,7 +60,10 @@ export async function setupHarness(
   process.env["PIXA_X264_PRESET"] = "ultrafast";
   process.env["PIXA_LOG_STDOUT"] = process.env["PIXA_LOG_STDOUT"] ?? "0";
   await db();
-  await saveSettings({ production: { renderConcurrency: 3, maxRetriesPerShot: 2 } });
+  // Pipeline tests run straight through; the preview gate has its own test.
+  await saveSettings({
+    production: { renderConcurrency: 3, maxRetriesPerShot: 2, previewBeforeRender: false },
+  });
   return {
     dataDir,
     fake,

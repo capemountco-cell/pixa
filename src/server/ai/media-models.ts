@@ -1,5 +1,7 @@
 import type { AssetRow } from "../assets";
-import { runPrediction } from "../predictions";
+import { PredictionFailedError, runPrediction } from "../predictions";
+import { SAFER_RETRY, isContentRejection } from "../pipeline/prompts";
+import { elevenSpeech, isElevenModel } from "./voices";
 import { providerUrl } from "../provider-files";
 import { estimate } from "../replicate/pricing";
 import { describedLimit, getModelSchema, validateInput } from "../replicate/schema-registry";
@@ -41,19 +43,32 @@ export async function generateImage(
   if ("max_images" in p) input["max_images"] = 1;
   const checked = validateInput(info.input, input);
   if (checked.errors.length) throw new Error(`Invalid image input: ${checked.errors.join("; ")}`);
-  const res = await runPrediction({
-    purposeKey: opts.purposeKey,
-    purpose: "image",
-    movieId: opts.movieId ?? null,
-    universeId: opts.universeId ?? null,
-    model: opts.model,
-    input: checked.input,
-    estimate: await estimate(opts.model, { image_output_count: 1, predict_time_seconds: 20 }),
-    outputMode: "files",
-    outputRole: opts.role,
-    outputExt: ".jpg",
-    ...(opts.onWait ? { onWait: opts.onWait } : {}),
-  });
+  const est = await estimate(opts.model, { image_output_count: 1, predict_time_seconds: 20 });
+  const run = (purposeKey: string, input: Record<string, unknown>) =>
+    runPrediction({
+      purposeKey,
+      purpose: "image",
+      movieId: opts.movieId ?? null,
+      universeId: opts.universeId ?? null,
+      model: opts.model,
+      input,
+      estimate: est,
+      outputMode: "files",
+      outputRole: opts.role,
+      outputExt: ".jpg",
+      ...(opts.onWait ? { onWait: opts.onWait } : {}),
+    });
+  let res;
+  try {
+    res = await run(opts.purposeKey, checked.input);
+  } catch (e) {
+    // One toned-down retry when the provider's content filter rejects the image.
+    if (!(e instanceof PredictionFailedError) || !isContentRejection(e.message)) throw e;
+    res = await run(`${opts.purposeKey}:safer`, {
+      ...checked.input,
+      prompt: `${SAFER_RETRY} ${String(checked.input["prompt"] ?? "")}`,
+    });
+  }
   const img = res.assets.find((a) => a.kind === "image");
   if (!img) throw new Error(`Image model ${opts.model} returned no image`);
   return img;
@@ -88,6 +103,18 @@ export async function synthesizeSpeech(
     role: string;
   },
 ): Promise<AssetRow> {
+  if (isElevenModel(opts.model)) {
+    if (!opts.voiceId) throw new Error("ElevenLabs speech needs a voice id");
+    return elevenSpeech({
+      model: opts.model,
+      voiceId: opts.voiceId,
+      text: opts.text,
+      role: opts.role,
+      purposeKey: opts.purposeKey,
+      movieId: opts.movieId ?? null,
+      universeId: opts.universeId ?? null,
+    });
+  }
   const info = await getModelSchema(opts.model);
   const p = info.input.properties;
   const input: Record<string, unknown> = {};

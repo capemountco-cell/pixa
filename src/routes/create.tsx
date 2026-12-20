@@ -93,6 +93,7 @@ function CreatePage() {
   const [language, setLanguage] = useState("en");
   const [subtitleLanguages, setSubtitleLanguages] = useState<string[]>(["en", "it"]);
   const [burnInCaptions, setBurnInCaptions] = useState(false);
+  const [rating, setRating] = useState<"general" | "pg13" | "">("");
   const [quality, setQuality] = useState<Quality>("standard");
   const [advanced, setAdvanced] = useState(false);
   const [budget, setBudget] = useState<number | "">("");
@@ -124,6 +125,8 @@ function CreatePage() {
     if (sb && !storyboardFile.length && mode === "storyboard") setStoryboardFile([sb]);
   }, [refs, storyboardFile.length, mode]);
 
+  const effectiveRating = rating || settings.data?.settings.production.contentRating || "general";
+
   const params = useMemo(() => {
     const p: Record<string, unknown> = {
       mode,
@@ -134,6 +137,7 @@ function CreatePage() {
       languages: [language],
       subtitleLanguages: [...new Set([language, ...subtitleLanguages])],
       burnInSubtitles: burnInCaptions,
+      contentRating: effectiveRating,
       quality,
       fps,
       referenceAssetIds: refs.map((r) => r.id),
@@ -153,6 +157,7 @@ function CreatePage() {
     language,
     subtitleLanguages,
     burnInCaptions,
+    effectiveRating,
     quality,
     fps,
     refs,
@@ -273,6 +278,25 @@ function CreatePage() {
                     </Chip>
                   ))}
                 </div>
+              </Field>
+              <Field label="Content rating">
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      ["general", "General"],
+                      ["pg13", "PG-13"],
+                    ] as const
+                  ).map(([v, label]) => (
+                    <Chip key={v} active={effectiveRating === v} onClick={() => setRating(v)}>
+                      {label}
+                    </Chip>
+                  ))}
+                </div>
+                <p className="mt-2 text-[11px] text-muted-foreground">
+                  {effectiveRating === "pg13"
+                    ? "Swimwear, lingerie-style and fitness outfits, cleavage, flirting and kissing. Adults only, no nudity or sexual content. Provider safety checks stay on."
+                    : "Everyday wardrobe and light romance, suitable for everyone."}
+                </p>
               </Field>
               <Field
                 label={`Duration · ${duration >= 60 ? `${Math.floor(duration / 60)}m ${duration % 60 ? `${duration % 60}s` : ""}` : `${duration}s`}`}

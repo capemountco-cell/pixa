@@ -39,7 +39,14 @@ describe("restart recovery", () => {
         { n: number }[]
       >`select count(*)::int n from predictions where purpose = 'render' and status in ('starting','processing') and replicate_id is not null`;
       if (r!.n > 0) break;
-      if (Date.now() > deadline) throw new Error("renders never started");
+      if (Date.now() > deadline) {
+        console.error(
+          JSON.stringify(
+            await sql()`select level, message from events where movie_id = ${movie.id} order by id desc limit 10`,
+          ),
+        );
+        throw new Error("renders never started");
+      }
       await new Promise((res) => setTimeout(res, 100));
     }
     await a.stop(); // leases stay held until they expire, exactly like a crashed process

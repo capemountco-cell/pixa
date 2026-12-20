@@ -367,7 +367,10 @@ export function fakeStoryboard(ctx: Ctx, seed: string) {
           t += dur + 0.3;
           return d;
         })
-        .filter((d) => d.end > d.start + 0.5);
+        // Like a real writer, drop a line that would not fit at a speakable pace.
+        .filter(
+          (d) => d.end > d.start + 0.5 && d.text.split(/\s+/).length / (d.end - d.start) <= 3,
+        );
       const chars = sc.characters.slice(0, 3);
       const idx = shots.length;
       const continuous = idx > 0 && k > 0 && r() < 0.2;

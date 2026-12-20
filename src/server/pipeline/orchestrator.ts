@@ -20,6 +20,7 @@ import { runAnalysis } from "./analyze";
 import { prepareCharacters, prepareSetElements } from "./casting";
 import { estimateMovieCost } from "./cost-estimate";
 import { editAndExport, produceAudio } from "./postproduction";
+import { makePreviews, previewEnabled } from "./preview";
 import { renderShot, WaitForDependencyError } from "./render";
 import { createStoryboard, StoryboardInvalidError, writeScreenplay } from "./writing";
 
@@ -124,7 +125,7 @@ export async function advanceMovie(movieId: string, ctx: JobContext): Promise<vo
   let movie = await getMovie(movieId);
   if (!movie) return;
   if (movie.cancel_requested || movie.status === "canceled" || movie.status === "failed") return;
-  if (movie.status === "paused") return;
+  if (movie.status === "paused" || movie.status === "awaiting_approval") return;
   const settings = await getSettings();
   try {
     if (movie.status === "queued") movie = await updateMovie(movieId, { status: "running" });
@@ -191,6 +192,27 @@ export async function advanceMovie(movieId: string, ctx: JobContext): Promise<vo
       );
       await stageProgress(movieId, "locations", 0.1);
       await prepareSetElements(movie, storyboard, bible, settings, ctx.onWait);
+      await stageProgress(movieId, "previewing", 0);
+      movie = (await getMovie(movieId))!;
+    }
+
+    // 5b. Preview: one cheap frame per shot, approved before any paid video render.
+    if (movie.stage === "previewing") {
+      if (previewEnabled(movie, settings) && !movie.preview_approved_at) {
+        const made = await makePreviews(movie, settings, ctx.onWait, (p) =>
+          stageProgress(movieId, "previewing", p),
+        );
+        const spent = await movieCommittedCost(movieId);
+        const est = await estimateMovieCost(movie.params, settings);
+        await stageProgress(movieId, "previewing", 1);
+        await updateMovie(movieId, { status: "awaiting_approval" });
+        await logEvent(
+          movieId,
+          "previewing",
+          `Preview ready (${made} new frame${made === 1 ? "" : "s"}). Spent so far $${spent.toFixed(2)}; finishing the movie is estimated at ~$${est.toFinish.toFixed(2)} more. Review the frames, then approve to render.`,
+        );
+        return;
+      }
       await stageProgress(movieId, "rendering", 0);
       movie = (await getMovie(movieId))!;
     }

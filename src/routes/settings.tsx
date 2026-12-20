@@ -172,6 +172,21 @@ function ProductionForm({ settings }: { settings: StudioSettings }) {
           </div>
           <div className="grid gap-4">
             <label className="block">
+              <div className="mb-1.5 text-xs font-medium text-muted-foreground">
+                Default content rating
+              </div>
+              <select
+                className="input"
+                value={p.contentRating}
+                onChange={(e) =>
+                  setP({ ...p, contentRating: e.target.value as typeof p.contentRating })
+                }
+              >
+                <option value="general">General</option>
+                <option value="pg13">PG-13</option>
+              </select>
+            </label>
+            <label className="block">
               <div className="mb-1.5 text-xs font-medium text-muted-foreground">Color grade</div>
               <select
                 className="input"
@@ -452,6 +467,15 @@ function Connection({ status }: { status: StatusInfo }) {
       "REPLICATE_API_TOKEN",
       status.replicateTokenConfigured ? "Configured on the server" : "Not set",
       status.replicateTokenConfigured,
+    ],
+    [
+      "ELEVENLABS_API_KEY",
+      status.elevenlabsConfigured
+        ? `Configured on the server · voices: ${status.voiceModel}`
+        : status.providerMode === "mock"
+          ? `Mock voices · ${status.voiceModel}`
+          : `Not set — voices fall back to ${status.voiceModel}`,
+      status.elevenlabsConfigured,
     ],
     [
       "Webhooks",

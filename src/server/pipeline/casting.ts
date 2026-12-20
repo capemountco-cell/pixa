@@ -15,6 +15,8 @@ import {
   type MovieRow,
   type SetElementRow,
 } from "../repo";
+import { RATING_VISUAL, ratingOf } from "./prompts";
+import { effectiveTtsModel, ensureElevenVoice, isElevenModel } from "../ai/voices";
 
 export const CHARACTER_VIEWS = [
   "front",
@@ -126,7 +128,7 @@ export async function prepareCharacters(
         );
         await gen(
           view,
-          `${VIEW_PROMPTS[view]} ${identityText(c, defaultWardrobe)} Style: ${style}. Preserve the exact identity from the reference images.`,
+          `${VIEW_PROMPTS[view]} ${identityText(c, defaultWardrobe)} Style: ${style}. Preserve the exact identity from the reference images. ${RATING_VISUAL[ratingOf(movie, settings)]}`,
           basis,
           view === "full_body" || view === "expressions" ? "9:16" : "3:4",
         );
@@ -138,24 +140,46 @@ export async function prepareCharacters(
         await logEvent(movie.id, "characters", `Generating wardrobe ${w} for ${c.name}`);
         await gen(
           key,
-          `${VIEW_PROMPTS.full_body} ${identityText(c, w)} Style: ${style}. Same person as the references, only the outfit changes.`,
+          `${VIEW_PROMPTS.full_body} ${identityText(c, w)} Style: ${style}. Same person as the references, only the outfit changes. ${RATING_VISUAL[ratingOf(movie, settings)]}`,
           [refs["front"]!, refs["full_body"]!].filter(Boolean),
           "9:16",
         );
       }
     }
-    // Voice profile + reference voice sample for consistent dialogue across shots.
-    const voiceId = assignVoice(c, takenVoices);
-    if (!c.profile.voice.tts_voice_id) {
-      await sql`update characters set profile = jsonb_set(profile, '{voice,tts_voice_id}', ${json(voiceId)}) where id = ${c.id}`;
+    // Voice: a lasting ElevenLabs voice per character (or a MiniMax system voice), plus
+    // a reference sample for consistent dialogue across shots.
+    const tts = effectiveTtsModel(settings);
+    const audioMode = movie.params.audioMode ?? settings.production.audioMode;
+    let voiceId: string;
+    let voiceKey = "v1";
+    if (isElevenModel(tts)) {
+      const hadVoice = !!c.profile.voice.elevenlabs_voice_id;
+      const v = await ensureElevenVoice(c, {
+        movieId: movie.id,
+        universeId: movie.universe_id,
+        taken: takenVoices,
+      });
+      voiceId = v.voiceId;
+      voiceKey = `elevenlabs-${voiceId}`;
+      if (v.sample) {
+        await setCharacterRef(c.id, "voice", v.sample.id);
+        refs = { ...refs, voice: v.sample.id };
+      } else if (!hadVoice) {
+        delete refs["voice"]; // the old sample is another voice; make a new one below
+      }
+    } else {
+      voiceId = assignVoice(c, takenVoices);
+      if (!c.profile.voice.tts_voice_id) {
+        await sql`update characters set profile = jsonb_set(profile, '{voice,tts_voice_id}', ${json(voiceId)}) where id = ${c.id}`;
+      }
     }
-    if (settings.production.audioMode !== "native" && !refs["voice"]) {
+    if (audioMode !== "native" && !refs["voice"]) {
       const sample = await synthesizeSpeech({
-        model: settings.models.tts,
+        model: tts,
         text: voiceSampleLine(c),
         voiceId,
         role: "voice",
-        purposeKey: `char:${c.id}:voice:v1`,
+        purposeKey: `char:${c.id}:voice:${voiceKey}`,
         universeId: movie.universe_id,
         movieId: movie.id,
         ...(onWait ? { onWait } : {}),

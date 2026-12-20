@@ -88,7 +88,8 @@ export interface MovieSummary {
   id: string;
   title: string;
   mode: MovieParams["mode"];
-  status: "queued" | "running" | "paused" | "completed" | "failed" | "canceled";
+  status:
+    "queued" | "running" | "awaiting_approval" | "paused" | "completed" | "failed" | "canceled";
   stage: string;
   stageProgress: number;
   durationTarget: number;
@@ -154,6 +155,9 @@ export interface ShotView {
   error: string | null;
   bestTakeId: string | null;
   thumbnailUrl: string | null;
+  previewUrl: string | null;
+  previewCurrent: boolean;
+  previewNote: string | null;
   spec: Shot;
   takes: Take[];
   cost: number;
@@ -188,6 +192,9 @@ export interface MovieDetail {
     exportVersion: number;
     subtitleTracks: { language: string; srtUrl: string | null; vttUrl: string | null }[];
     cancelRequested: boolean;
+    previewApprovedAt: string | null;
+    contentRating: "general" | "pg13";
+    finishEstimateUsd: number | null;
   };
   stages: readonly { key: string; label: string }[];
   shots: ShotView[];
@@ -248,6 +255,8 @@ export interface LibraryItem {
 export interface StatusInfo {
   providerMode: "mock" | "replicate";
   replicateTokenConfigured: boolean;
+  elevenlabsConfigured: boolean;
+  voiceModel: string;
   webhooksEnabled: boolean;
   publicBaseUrl: string | null;
   workersOnline: number;

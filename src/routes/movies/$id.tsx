@@ -23,6 +23,7 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { StatusBadge } from "@/components/studio/AppShell";
+import { PreviewPanel } from "@/components/studio/PreviewPanel";
 import { Toggle } from "@/components/studio/Toggle";
 import {
   api,
@@ -106,6 +107,9 @@ function MoviePage() {
     <div className="pb-20">
       <Header data={data} />
       <StageRail data={data} />
+      {!m.previewApprovedAt &&
+        (m.status === "awaiting_approval" ||
+          (m.status === "running" && m.stage === "previewing")) && <PreviewPanel data={data} />}
       <div className="mt-6 flex gap-1 border-b border-border px-6 md:px-10">
         {(
           [
@@ -175,6 +179,7 @@ function Header({ data }: { data: MovieDetail }) {
             <span>{seconds(m.durationTarget)} target</span>
             <span>{m.quality}</span>
             <span>{m.genre}</span>
+            {m.contentRating === "pg13" && <span>PG-13</span>}
             <span>started {timeAgo(m.createdAt)}</span>
           </div>
         </div>

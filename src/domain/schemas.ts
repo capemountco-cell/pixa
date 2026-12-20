@@ -27,6 +27,8 @@ export const VoiceProfileSchema = z.object({
   pace: z.string().default("natural"),
   /** Optional provider voice id (e.g. a MiniMax system voice) chosen by the casting director. */
   tts_voice_id: z.string().optional(),
+  /** ElevenLabs voice for this character (designed and saved, or picked from the library). */
+  elevenlabs_voice_id: z.string().optional(),
 });
 
 export const CharacterProfileSchema = z.object({
@@ -144,6 +146,8 @@ export const ScreenplaySchema = z.object({
   ),
   new_characters: z.array(CharacterProfileSchema).default([]),
   new_set_elements: z.array(SetElementProfileSchema).default([]),
+  /** New outfits for existing characters (e.g. swimwear for a beach scene). */
+  new_wardrobe: z.array(z.object({ character: code, item: WardrobeSchema })).default([]),
   scenes: z.array(SceneSchema).min(1),
 });
 export type Screenplay = z.infer<typeof ScreenplaySchema>;

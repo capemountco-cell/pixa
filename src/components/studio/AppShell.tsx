@@ -165,6 +165,7 @@ export function StatusBadge({ status }: { status: string }) {
     queued: "bg-muted text-muted-foreground ring-border",
     pending: "bg-muted text-muted-foreground ring-border",
     paused: "bg-warning/15 text-warning ring-warning/30",
+    awaiting_approval: "bg-chart-2/15 text-chart-2 ring-chart-2/30",
     flagged: "bg-warning/15 text-warning ring-warning/30",
     failed: "bg-destructive/15 text-destructive ring-destructive/30",
     canceled: "bg-muted text-muted-foreground ring-border",
@@ -176,7 +177,7 @@ export function StatusBadge({ status }: { status: string }) {
         map[status] ?? map["queued"],
       )}
     >
-      {status}
+      {status.replace(/_/g, " ")}
     </span>
   );
 }

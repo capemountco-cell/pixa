@@ -62,7 +62,8 @@ export function videoCapabilities(schema: InputSchema): VideoCapabilities {
 
 export interface RefEntry {
   code: string;
-  kind: "character" | "location" | "prop" | "style";
+  /** composition: the approved preview frame for this shot. */
+  kind: "character" | "location" | "prop" | "style" | "composition";
   name: string;
   view: string;
   asset: AssetRow;
@@ -84,6 +85,8 @@ export interface RenderPlanInput {
   aspectRatio: string;
   generateAudio: boolean;
   extraDirections?: string[];
+  /** Content-rating line appended to the constraints. */
+  contentLine?: string;
   seed?: number;
 }
 
@@ -173,7 +176,13 @@ export async function buildRenderPlan(req: RenderPlanInput): Promise<RenderPlan>
 
   if (mode === "reference") {
     // Priority: characters in shot (front, three-quarter, full body), location, props, style.
-    const order: Record<string, number> = { character: 0, location: 1, prop: 2, style: 3 };
+    const order: Record<string, number> = {
+      composition: -1,
+      character: 0,
+      location: 1,
+      prop: 2,
+      style: 3,
+    };
     const viewRank: Record<string, number> = {
       front: 0,
       three_quarter: 1,
@@ -276,6 +285,12 @@ export async function buildRenderPlan(req: RenderPlanInput): Promise<RenderPlan>
   const legend: string[] = [];
   for (const [code, ls] of imageLabelsByCode) {
     const ref = req.refs.find((r) => r.code === code)!;
+    if (ref.kind === "composition") {
+      legend.push(
+        `${ls.join(" ")}: the approved storyboard frame for this shot. Match its composition, framing, poses, wardrobe and lighting; animate the action from it.`,
+      );
+      continue;
+    }
     const views = labels
       .filter((l) => l.code === code && l.label.startsWith("[Image"))
       .map((l) => l.view.replace(/_/g, " "));
@@ -316,7 +331,7 @@ export async function buildRenderPlan(req: RenderPlanInput): Promise<RenderPlan>
     ...(req.extraDirections?.length
       ? [`CORRECTIONS FROM REVIEW: ${req.extraDirections.join("; ")}.`]
       : []),
-    `CONSTRAINTS: Only the characters listed appear. Keep faces, hair, body proportions and wardrobe identical to the references. Anatomically correct hands with five fingers. No on-screen text, captions, subtitles, logos or watermarks.`,
+    `CONSTRAINTS: Only the characters listed appear. Keep faces, hair, body proportions and wardrobe identical to the references. Anatomically correct hands with five fingers. No on-screen text, captions, subtitles, logos or watermarks.${req.contentLine ? ` ${req.contentLine}` : ""}`,
   ].filter(Boolean);
   const prompt = sections.join("\n\n");
 
