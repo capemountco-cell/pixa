@@ -1,0 +1,237 @@
+import type { ProductionBible } from "@/domain/schemas";
+import { MovieParamsSchema, type MovieParams, type StudioSettings } from "@/domain/settings";
+
+import { db, json } from "../db/client";
+import { logEvent } from "../events";
+import { BudgetExceededError, CanceledError, movieCommittedCost } from "../predictions";
+import { cancelMovieJobs, enqueue } from "../queue";
+import { getMovie, getOrCreateDefaultUniverse, getUniverse, listShots, setStage, updateMovie, type MovieRow } from "../repo";
+import { getSettings } from "../settings";
+import { replicate } from "../replicate/client";
+import { runAnalysis } from "./analyze";
+import { prepareCharacters, prepareSetElements } from "./casting";
+import { estimateMovieCost } from "./cost-estimate";
+import { editAndExport, produceAudio } from "./postproduction";
+import { renderShot, WaitForDependencyError } from "./render";
+import { createStoryboard, StoryboardInvalidError, writeScreenplay } from "./writing";
+
+export const JOB_ADVANCE = "movie.advance";
+export const JOB_RENDER = "shot.render";
+export const JOB_EXPORT = "movie.export";
+
+export interface JobContext {
+  onWait: () => Promise<boolean | void>;
+}
+
+export async function createMovie(input: unknown): Promise<MovieRow> {
+  const params: MovieParams = MovieParamsSchema.parse(input);
+  const settings = await getSettings();
+  const universe = await getOrCreateDefaultUniverse();
+  if (params.budgetUsd === undefined) params.budgetUsd = settings.production.defaultBudgetUsd;
+  if (!params.subtitleLanguages.length) params.subtitleLanguages = params.languages;
+  const est = await estimateMovieCost(params, settings);
+  if (est.total > params.budgetUsd) {
+    throw new Error(`Estimated cost $${est.total.toFixed(2)} exceeds the $${params.budgetUsd.toFixed(2)} budget. Raise the budget or choose Draft quality / a shorter duration.`);
+  }
+  const sql = await db();
+  const [movie] = await sql<MovieRow[]>`
+    insert into movies (universe_id, mode, params, estimated_cost, title)
+    values (${universe.id}, ${params.mode}, ${json(params)}, ${est.total}, ${params.mode === "storyboard" ? "Storyboard execution" : "New episode"})
+    returning *`;
+  // Uploaded references belong to the universe library for reuse.
+  if (params.referenceAssetIds.length) {
+    await sql`update assets set universe_id = ${universe.id} where id = any(${params.referenceAssetIds}::uuid[]) and universe_id is null`;
+  }
+  await logEvent(movie!.id, "queued", `Production queued — estimated $${est.total.toFixed(2)} of $${params.budgetUsd.toFixed(2)} budget`, { data: est });
+  await enqueue(JOB_ADVANCE, { movieId: movie!.id, dedupeKey: `advance:${movie!.id}` });
+  return movie!;
+}
+
+export async function cancelMovie(movieId: string): Promise<void> {
+  const sql = await db();
+  await sql`update movies set cancel_requested = true, updated_at = now() where id = ${movieId}`;
+  await cancelMovieJobs(movieId);
+  // Cancel in-flight provider work immediately.
+  const live = await sql<{ id: string; replicate_id: string | null }[]>`select id, replicate_id from predictions where movie_id = ${movieId} and status in ('reserved','starting','processing')`;
+  for (const p of live) {
+    if (p.replicate_id) await replicate().cancelPrediction(p.replicate_id).catch(() => undefined);
+    await sql`update predictions set status = 'canceled', updated_at = now() where id = ${p.id} and status in ('reserved','starting','processing')`;
+  }
+  await sql`update movies set status = 'canceled', updated_at = now() where id = ${movieId} and status <> 'completed'`;
+  await sql`update shots set status = 'canceled' where movie_id = ${movieId} and status in ('pending','rendering','reviewing','retrying')`;
+  await logEvent(movieId, null, "Production canceled by user", { level: "warn" });
+}
+
+/** Resume a paused (budget / error) production, optionally with a new budget. */
+export async function resumeMovie(movieId: string, patch: { budgetUsd?: number } = {}): Promise<void> {
+  const movie = await getMovie(movieId);
+  if (!movie) throw new Error("Movie not found");
+  if (movie.status === "canceled") throw new Error("A canceled production cannot be resumed");
+  const params = { ...movie.params, ...(patch.budgetUsd ? { budgetUsd: patch.budgetUsd } : {}) };
+  await updateMovie(movieId, { params, status: "running", pause_reason: null, error: null });
+  const sql = await db();
+  await sql`update shots set status = 'pending' where movie_id = ${movieId} and status in ('failed') and best_take_id is null`;
+  await enqueue(JOB_ADVANCE, { movieId, dedupeKey: `advance:${movieId}` });
+  await logEvent(movieId, null, `Production resumed${patch.budgetUsd ? ` with a $${patch.budgetUsd} budget` : ""}`);
+}
+
+async function pause(movie: MovieRow, reason: string): Promise<void> {
+  await updateMovie(movie.id, { status: "paused", pause_reason: reason });
+  await logEvent(movie.id, movie.stage, `Paused: ${reason}`, { level: "warn" });
+}
+
+async function fail(movie: MovieRow, error: string): Promise<void> {
+  await updateMovie(movie.id, { status: "failed", error });
+  await logEvent(movie.id, movie.stage, `Failed: ${error}`, { level: "error" });
+}
+
+async function stageProgress(movieId: string, stage: string, p: number): Promise<void> {
+  await setStage(movieId, stage, p);
+}
+
+/**
+ * Advance a movie through every production stage. Each stage persists its output,
+ * so re-running after a crash continues where it stopped.
+ */
+export async function advanceMovie(movieId: string, ctx: JobContext): Promise<void> {
+  let movie = await getMovie(movieId);
+  if (!movie) return;
+  if (movie.cancel_requested || movie.status === "canceled" || movie.status === "failed") return;
+  if (movie.status === "paused") return;
+  const settings = await getSettings();
+  try {
+    if (movie.status === "queued") movie = await updateMovie(movieId, { status: "running" });
+
+    // 1. Reference analysis → production bible
+    let universe = (await getUniverse(movie.universe_id))!;
+    let bible: ProductionBible | null = universe.bible;
+    if (!movie.screenplay) {
+      await stageProgress(movieId, "analyzing", 0.1);
+      bible = await runAnalysis({ universeId: movie.universe_id, referenceAssetIds: movie.params.referenceAssetIds, settings, movieId, onWait: ctx.onWait });
+      universe = (await getUniverse(movie.universe_id))!;
+      // 2. Screenplay
+      await stageProgress(movieId, "writing", 0.1);
+      const screenplay = await writeScreenplay(movie, bible, settings, ctx.onWait);
+      movie = await updateMovie(movieId, { screenplay, title: screenplay.title });
+    }
+    bible = bible ?? universe.bible;
+    if (!bible) throw new Error("Production bible missing");
+
+    // 3. Storyboard (validated before any paid video request)
+    if (!movie.storyboard) {
+      await stageProgress(movieId, "storyboarding", 0.1);
+      const storyboard = await createStoryboard(movie, movie.screenplay!, bible, settings, ctx.onWait);
+      const sql = await db();
+      await sql.begin(async (tx) => {
+        await tx`delete from shots where movie_id = ${movieId}`;
+        for (const [i, s] of storyboard.shots.entries()) {
+          await tx`insert into shots (movie_id, shot_key, order_index, spec) values (${movieId}, ${s.shot_id}, ${i}, ${json(s)})`;
+        }
+        await tx`update movies set storyboard = ${json(storyboard)}, storyboard_version = storyboard_version + 1, updated_at = now() where id = ${movieId}`;
+      });
+      movie = (await getMovie(movieId))!;
+      await updateMovie(movieId, { edit: { ...movie.edit, timeline: (await listShots(movieId)).map((s) => ({ shotId: s.id, enabled: true })) } });
+      movie = (await getMovie(movieId))!;
+    }
+    const storyboard = movie.storyboard!;
+
+    // 4–5. Character, location and prop assets
+    if (["queued", "analyzing", "writing", "storyboarding", "characters", "locations"].includes(movie.stage)) {
+      await stageProgress(movieId, "characters", 0.05);
+      await prepareCharacters(movie, storyboard, bible, settings, ctx.onWait, (p) => stageProgress(movieId, "characters", p));
+      await stageProgress(movieId, "locations", 0.1);
+      await prepareSetElements(movie, storyboard, bible, settings, ctx.onWait);
+      await stageProgress(movieId, "rendering", 0);
+      movie = (await getMovie(movieId))!;
+    }
+
+    // 6–8. Rendering / QC / regeneration happen in per-shot jobs.
+    if (movie.stage === "rendering" || movie.stage === "reviewing" || movie.stage === "regenerating") {
+      const shots = await listShots(movieId);
+      const open = shots.filter((s) => s.status === "pending" || s.status === "rendering" || s.status === "reviewing" || s.status === "retrying");
+      if (open.length) {
+        for (const s of open) {
+          await enqueue(JOB_RENDER, { movieId, payload: { shotId: s.id }, dedupeKey: `render:${s.id}`, priority: -s.order_index });
+        }
+        const done = shots.length - open.length;
+        await stageProgress(movieId, shots.some((s) => s.status === "retrying") ? "regenerating" : "rendering", done / shots.length);
+        return; // render jobs re-trigger advance when they finish
+      }
+      const usable = shots.filter((s) => s.best_take_id);
+      if (!usable.length) throw new Error("No shot produced a usable take");
+      await stageProgress(movieId, "audio", 0.1);
+      movie = (await getMovie(movieId))!;
+    }
+
+    // 9. Audio
+    if (movie.stage === "audio") {
+      const audio = await produceAudio(movie, bible, settings, ctx.onWait);
+      movie = await updateMovie(movieId, { edit: { ...movie.edit, ...(audio ? { audio } : {}) } });
+      await stageProgress(movieId, "editing", 0);
+      movie = (await getMovie(movieId))!;
+    }
+
+    // 10–11. Edit + export
+    if (movie.stage === "editing" || movie.stage === "exporting") {
+      await editAndExport(movieId, settings, (stage, p) => stageProgress(movieId, stage, p), ctx.onWait);
+      const sql = await db();
+      await sql`update movies set status = 'completed', stage = 'completed', stage_progress = 1, completed_at = now(), updated_at = now() where id = ${movieId}`;
+      const cost = await movieCommittedCost(movieId);
+      await logEvent(movieId, "completed", `Movie complete. Spend: $${cost.toFixed(2)}`);
+    }
+  } catch (e) {
+    movie = (await getMovie(movieId))!;
+    if (e instanceof CanceledError) return;
+    if (e instanceof BudgetExceededError) return pause(movie, e.message);
+    if (e instanceof StoryboardInvalidError) return fail(movie, e.message);
+    throw e;
+  }
+}
+
+/** Per-shot render job. */
+export async function renderShotJob(shotId: string, ctx: JobContext): Promise<{ deferMs?: number }> {
+  const settings: StudioSettings = await getSettings();
+  const sql = await db();
+  const [shot] = await sql<{ movie_id: string; status: string }[]>`select movie_id, status from shots where id = ${shotId}`;
+  if (!shot) return {};
+  const movie = await getMovie(shot.movie_id);
+  if (!movie || movie.cancel_requested || movie.status === "canceled" || movie.status === "paused") return {};
+  try {
+    await renderShot(shotId, settings, ctx.onWait);
+  } catch (e) {
+    if (e instanceof WaitForDependencyError) return { deferMs: e.delayMs };
+    if (e instanceof CanceledError) return {};
+    if (e instanceof BudgetExceededError) {
+      await pause(movie, e.message);
+      return {};
+    }
+    throw e;
+  }
+  await enqueue(JOB_ADVANCE, { movieId: shot.movie_id, dedupeKey: `advance:${shot.movie_id}` });
+  return {};
+}
+
+/** Re-export after editor changes or single-shot regeneration. */
+export async function exportJob(movieId: string, ctx: JobContext): Promise<void> {
+  const settings = await getSettings();
+  const movie = await getMovie(movieId);
+  if (!movie || movie.cancel_requested) return;
+  const shots = await listShots(movieId);
+  if (shots.some((s) => ["pending", "rendering", "reviewing", "retrying"].includes(s.status))) {
+    for (const s of shots.filter((x) => ["pending", "rendering", "reviewing", "retrying"].includes(x.status))) {
+      await enqueue(JOB_RENDER, { movieId, payload: { shotId: s.id, then: "export" }, dedupeKey: `render:${s.id}` });
+    }
+    await enqueue(JOB_EXPORT, { movieId, dedupeKey: `export:${movieId}`, delayMs: 20_000 });
+    return;
+  }
+  await updateMovie(movieId, { status: "running" });
+  await editAndExport(movieId, settings, (stage, p) => stageProgress(movieId, stage, p), ctx.onWait);
+  const sql = await db();
+  await sql`update movies set status = 'completed', stage = 'completed', stage_progress = 1, completed_at = now(), updated_at = now() where id = ${movieId}`;
+}
+
+/** Fail a movie whose job permanently failed. */
+export async function markMovieFailed(movieId: string, error: string): Promise<void> {
+  const movie = await getMovie(movieId);
+  if (movie && movie.status !== "canceled" && movie.status !== "completed") await fail(movie, error);
+}

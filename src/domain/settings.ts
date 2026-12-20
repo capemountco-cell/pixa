@@ -1,0 +1,104 @@
+import { z } from "zod";
+
+/** Studio-wide settings, editable in Settings. Safe to send to the browser (no secrets). */
+export const StudioSettingsSchema = z.object({
+  models: z.object({
+    video: z.string().default("bytedance/seedance-2.5"),
+    videoDraft: z.string().default("bytedance/seedance-2.5"),
+    planner: z.string().default("google/gemini-3-pro"),
+    vision: z.string().default("google/gemini-3-pro"),
+    image: z.string().default("bytedance/seedream-4.5"),
+    transcription: z.string().default("openai/whisper"),
+    tts: z.string().default("minimax/speech-2.6-hd"),
+    music: z.string().default("stability-ai/stable-audio-2.5"),
+    sfx: z.string().default("stability-ai/stable-audio-2.5"),
+  }),
+  production: z.object({
+    defaultBudgetUsd: z.number().positive().default(60),
+    maxRetriesPerShot: z.number().int().min(0).max(6).default(2),
+    renderConcurrency: z.number().int().min(1).max(16).default(3),
+    qcPassScore: z.number().min(0).max(10).default(6.5),
+    expectedRetryRate: z.number().min(0).max(2).default(0.35),
+    fps: z.union([z.literal(24), z.literal(30)]).default(24),
+    exportWidth: z.number().int().default(1080),
+    exportHeight: z.number().int().default(1920),
+    colorGrade: z.enum(["none", "warm_golden", "soft_film", "teal_orange"]).default("warm_golden"),
+    burnInSubtitles: z.boolean().default(true),
+    /** native: Seedance dialogue; voice_refs: Seedance + per-character reference audio; tts_lipsync: TTS lines driven into Seedance lip-sync */
+    audioMode: z.enum(["native", "voice_refs", "tts_lipsync"]).default("voice_refs"),
+    addScore: z.boolean().default(true),
+    addPostSfx: z.boolean().default(true),
+    chainLastFrame: z.boolean().default(true),
+    generateMissingReferences: z.boolean().default(true),
+    musicDuckDb: z.number().default(-14),
+    targetLufs: z.number().default(-14),
+  }),
+  pricingOverrides: z.record(z.string(), z.unknown()).default({}),
+});
+export type StudioSettings = z.infer<typeof StudioSettingsSchema>;
+
+export function defaultSettings(): StudioSettings {
+  return StudioSettingsSchema.parse({ models: {}, production: {} });
+}
+
+export const GENRES = [
+  "romantic comedy",
+  "luxury lifestyle",
+  "relationship drama",
+  "mystery",
+  "satire",
+  "farce",
+  "heist caper",
+  "holiday special",
+] as const;
+
+export const LANGUAGES: { code: string; label: string }[] = [
+  { code: "en", label: "English" },
+  { code: "it", label: "Italian" },
+  { code: "es", label: "Spanish" },
+  { code: "fr", label: "French" },
+  { code: "de", label: "German" },
+  { code: "pt", label: "Portuguese" },
+  { code: "ja", label: "Japanese" },
+];
+
+export const QUALITY_PRESETS = {
+  draft: { label: "Draft", resolution: "480p", description: "Fast, cheap preview renders" },
+  standard: { label: "Standard", resolution: "720p", description: "Upscaled to 1080×1920 on export" },
+  premium: { label: "Premium", resolution: "4k", description: "Native 4K renders, downscaled to 1080×1920" },
+} as const;
+export type Quality = keyof typeof QUALITY_PRESETS;
+
+export const MovieParamsSchema = z.object({
+  mode: z.enum(["automatic", "story", "storyboard"]),
+  storyline: z.string().max(4000).default(""),
+  genre: z.string().default("romantic comedy"),
+  durationSeconds: z.number().int().min(10).max(600).default(150),
+  characterIds: z.array(z.string()).default([]),
+  languages: z.array(z.string()).min(1).default(["en"]),
+  subtitleLanguages: z.array(z.string()).default(["en"]),
+  quality: z.enum(["draft", "standard", "premium"]).default("standard"),
+  budgetUsd: z.number().positive().optional(),
+  maxRetriesPerShot: z.number().int().min(0).max(6).optional(),
+  fps: z.union([z.literal(24), z.literal(30)]).optional(),
+  referenceAssetIds: z.array(z.string()).default([]),
+  storyboardAssetId: z.string().optional(),
+  videoModel: z.string().optional(),
+  audioMode: z.enum(["native", "voice_refs", "tts_lipsync"]).optional(),
+});
+export type MovieParams = z.infer<typeof MovieParamsSchema>;
+
+export const STAGES = [
+  { key: "analyzing", label: "Analyzing references" },
+  { key: "writing", label: "Writing screenplay" },
+  { key: "storyboarding", label: "Creating storyboard" },
+  { key: "characters", label: "Preparing character assets" },
+  { key: "locations", label: "Preparing locations" },
+  { key: "rendering", label: "Rendering scenes" },
+  { key: "reviewing", label: "Reviewing quality" },
+  { key: "regenerating", label: "Regenerating failed scenes" },
+  { key: "audio", label: "Processing audio" },
+  { key: "editing", label: "Final editing" },
+  { key: "exporting", label: "Exporting movie" },
+] as const;
+export type StageKey = (typeof STAGES)[number]["key"];
