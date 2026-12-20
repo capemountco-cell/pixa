@@ -5,7 +5,7 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { z } from "zod";
 
-import { ShotSchema, type Shot } from "@/domain/schemas";
+import { DialogueCueSchema, ShotSchema, type Shot } from "@/domain/schemas";
 import { MovieParamsSchema, STAGES, StudioSettingsSchema } from "@/domain/settings";
 
 import { assetPath, createAssetFromFile, getAsset, getAssets, type AssetRow } from "../assets";
@@ -383,7 +383,9 @@ export async function movieDetail(id: string) {
 const ShotEditSchema = z.object({
   action: z.string().min(5).optional(),
   prompt: z.string().min(40).optional(),
-  dialogue: ShotSchema.shape.dialogue.optional(),
+  // Not ShotSchema.shape.dialogue: its .default([]) would turn an omitted field into []
+  // and wipe the shot's lines on every edit that does not mention dialogue.
+  dialogue: z.array(DialogueCueSchema).optional(),
   camera_movement: z.string().min(2).optional(),
   framing: z.string().min(2).optional(),
   emotion: z.string().min(2).optional(),

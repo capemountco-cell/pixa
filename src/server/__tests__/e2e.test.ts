@@ -202,6 +202,14 @@ describe("full upload → export pipeline (mock provider)", () => {
     expect(take.prompt).toMatch(/keep the earrings visible/);
   }, 200_000);
 
+  it("keeps a shot's dialogue when an edit does not mention it", async () => {
+    const target = (await listShots(movieId)).find((s) => s.spec.dialogue.length > 0)!;
+    await editShot(movieId, target.id, { lighting: "soft candlelight", regenerate: false });
+    const edited = (await listShots(movieId)).find((s) => s.id === target.id)!;
+    expect(edited.spec.lighting).toBe("soft candlelight");
+    expect(edited.spec.dialogue).toEqual(target.spec.dialogue);
+  });
+
   it("re-exports on demand (e.g. after reordering scenes)", async () => {
     const m0 = (await getMovie(movieId))!;
     await reexport(movieId);
