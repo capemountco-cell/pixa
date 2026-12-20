@@ -203,9 +203,16 @@ export async function advanceMovie(movieId: string, ctx: JobContext): Promise<vo
         // A shot edited during preview may bring in a character or place with no sheet yet.
         await prepareCharacters(movie, movie.storyboard!, bible, settings, ctx.onWait);
         await prepareSetElements(movie, movie.storyboard!, bible, settings, ctx.onWait);
-        const made = await makePreviews(movie, settings, ctx.onWait, (p) =>
-          stageProgress(movieId, "previewing", p),
-        );
+        // Shots edited while frames were drawing are picked up by another pass before
+        // handing back for approval (a rerun would otherwise find the movie awaiting it).
+        let made = 0;
+        for (let pass = 0; pass < 5; pass++) {
+          const n = await makePreviews((await getMovie(movieId))!, settings, ctx.onWait, (p) =>
+            stageProgress(movieId, "previewing", p),
+          );
+          made += n;
+          if (!n) break;
+        }
         const spent = await movieCommittedCost(movieId);
         const est = await estimateMovieCost(movie.params, settings);
         await stageProgress(movieId, "previewing", 1);
