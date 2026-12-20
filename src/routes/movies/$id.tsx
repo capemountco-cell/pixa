@@ -24,7 +24,16 @@ import { toast } from "sonner";
 
 import { StatusBadge } from "@/components/studio/AppShell";
 import { Toggle } from "@/components/studio/Toggle";
-import { api, humanize, seconds, timeAgo, usd, type Cue, type MovieDetail, type ShotView } from "@/lib/api";
+import {
+  api,
+  humanize,
+  seconds,
+  timeAgo,
+  usd,
+  type Cue,
+  type MovieDetail,
+  type ShotView,
+} from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/movies/$id")({

@@ -281,7 +281,10 @@ export async function movieDetail(id: string) {
     from predictions where movie_id = ${id} order by created_at`;
   const cost = (await costsFor([id])).get(id);
   const finalAsset = movie.final_asset_id ? await getAsset(movie.final_asset_id) : undefined;
-  const subs = (finalAsset?.meta["subtitles"] ?? {}) as Record<string, { srt?: string; vtt?: string }>;
+  const subs = (finalAsset?.meta["subtitles"] ?? {}) as Record<
+    string,
+    { srt?: string; vtt?: string }
+  >;
   const subtitleTracks = Object.entries(subs).map(([language, t]) => ({
     language,
     srtUrl: t.srt ? `/api/media/${t.srt}` : null,

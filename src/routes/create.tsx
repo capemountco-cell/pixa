@@ -566,10 +566,10 @@ function Section({ n, title, children }: { n: number; title: string; children: R
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <label className="block">
+    <div role="group" aria-label={label} className="block">
       <div className="mb-2 text-xs font-medium text-muted-foreground">{label}</div>
       {children}
-    </label>
+    </div>
   );
 }
 

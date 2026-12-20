@@ -60,7 +60,8 @@ export async function startWorker(
       if (job.type === JOB_ADVANCE) await advanceMovie(job.movie_id!, { onWait });
       else if (job.type === JOB_RENDER)
         deferMs = (await renderShotJob(String(job.payload["shotId"]), { onWait })).deferMs;
-      else if (job.type === JOB_EXPORT) deferMs = (await exportJob(job.movie_id!, { onWait })).deferMs;
+      else if (job.type === JOB_EXPORT)
+        deferMs = (await exportJob(job.movie_id!, { onWait })).deferMs;
       if (deferMs) await deferJob(job.id, workerId, deferMs);
       else await completeJob(job.id, workerId);
     } catch (e) {

@@ -18,7 +18,8 @@
     "test:unit": "vitest run --exclude 'src/server/__tests__/**'",
     "test:pipeline": "vitest run src/server/__tests__",
     "smoke:live": "PIXA_LIVE_SMOKE=1 vitest run src/server/__tests__/live-smoke.test.ts",
-    "typecheck": "tsc --noEmit -p ."
+    "typecheck": "tsc --noEmit -p .",
+    "smoke:ui": "node scripts/ui-smoke.mjs"
   },
   "overrides": {
     "rolldown": "1.2.1",
