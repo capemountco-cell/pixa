@@ -1,57 +1,59 @@
 {
-  "model": "google/lyria-2",
-  "retrieved_at": "2026-12-20",
-  "source": "https://replicate.com/google/lyria-2",
-  "input_schema": {
-    "type": "object",
-    "title": "Input",
-    "required": ["prompt"],
-    "properties": {
-      "seed": {
-        "type": "integer",
-        "title": "Seed",
-        "x-order": 2,
-        "nullable": true,
-        "description": "Random seed. Omit for random generations"
-      },
-      "prompt": {
-        "type": "string",
-        "title": "Prompt",
-        "x-order": 0,
-        "description": "Text prompt for audio generation"
-      },
-      "negative_prompt": {
-        "type": "string",
-        "title": "Negative Prompt",
-        "x-order": 1,
-        "nullable": true,
-        "description": "Description of what to exclude from the generated audio"
-      }
-    }
-  },
-  "output_schema": {
+ "model": "google/lyria-2",
+ "retrieved_at": "2026-12-20",
+ "source": "https://replicate.com/google/lyria-2",
+ "input_schema": {
+  "type": "object",
+  "title": "Input",
+  "required": [
+   "prompt"
+  ],
+  "properties": {
+   "seed": {
+    "type": "integer",
+    "title": "Seed",
+    "x-order": 2,
+    "nullable": true,
+    "description": "Random seed. Omit for random generations"
+   },
+   "prompt": {
     "type": "string",
-    "title": "Output",
-    "format": "uri"
-  },
-  "billing": {
-    "current_description": null,
-    "current_tiers": [
-      {
-        "criteria": [],
-        "description": null,
-        "prices": [
-          {
-            "description": "or 500 seconds for $1",
-            "metric": "audio_output_duration_seconds",
-            "metric_display": "second of output audio",
-            "price": "$2",
-            "title": "per thousand seconds of output audio",
-            "type": "per-unit"
-          }
-        ],
-        "title": null
-      }
-    ]
+    "title": "Prompt",
+    "x-order": 0,
+    "description": "Text prompt for audio generation"
+   },
+   "negative_prompt": {
+    "type": "string",
+    "title": "Negative Prompt",
+    "x-order": 1,
+    "nullable": true,
+    "description": "Description of what to exclude from the generated audio"
+   }
   }
+ },
+ "output_schema": {
+  "type": "string",
+  "title": "Output",
+  "format": "uri"
+ },
+ "billing": {
+  "current_description": null,
+  "current_tiers": [
+   {
+    "criteria": [],
+    "description": null,
+    "prices": [
+     {
+      "description": "or 500 seconds for $1",
+      "metric": "audio_output_duration_seconds",
+      "metric_display": "second of output audio",
+      "price": "$2",
+      "title": "per thousand seconds of output audio",
+      "type": "per-unit"
+     }
+    ],
+    "title": null
+   }
+  ]
+ }
 }

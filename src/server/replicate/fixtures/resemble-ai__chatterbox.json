@@ -1,84 +1,86 @@
 {
-  "model": "resemble-ai/chatterbox",
-  "retrieved_at": "2026-12-20",
-  "source": "https://replicate.com/resemble-ai/chatterbox",
-  "input_schema": {
-    "type": "object",
-    "title": "Input",
-    "required": ["prompt"],
-    "properties": {
-      "seed": {
-        "type": "integer",
-        "title": "Seed",
-        "default": 0,
-        "x-order": 5,
-        "description": "Seed (0 for random)"
-      },
-      "prompt": {
-        "type": "string",
-        "title": "Prompt",
-        "x-order": 0,
-        "description": "Text to synthesize"
-      },
-      "cfg_weight": {
-        "type": "number",
-        "title": "Cfg Weight",
-        "default": 0.5,
-        "maximum": 1,
-        "minimum": 0.2,
-        "x-order": 3,
-        "description": "CFG/Pace weight"
-      },
-      "temperature": {
-        "type": "number",
-        "title": "Temperature",
-        "default": 0.8,
-        "maximum": 5,
-        "minimum": 0.05,
-        "x-order": 4,
-        "description": "Temperature"
-      },
-      "audio_prompt": {
-        "type": "string",
-        "title": "Audio Prompt",
-        "format": "uri",
-        "x-order": 1,
-        "description": "Path to the reference audio file (Optional)"
-      },
-      "exaggeration": {
-        "type": "number",
-        "title": "Exaggeration",
-        "default": 0.5,
-        "maximum": 2,
-        "minimum": 0.25,
-        "x-order": 2,
-        "description": "Exaggeration (Neutral = 0.5, extreme values can be unstable)"
-      }
-    }
-  },
-  "output_schema": {
+ "model": "resemble-ai/chatterbox",
+ "retrieved_at": "2026-12-20",
+ "source": "https://replicate.com/resemble-ai/chatterbox",
+ "input_schema": {
+  "type": "object",
+  "title": "Input",
+  "required": [
+   "prompt"
+  ],
+  "properties": {
+   "seed": {
+    "type": "integer",
+    "title": "Seed",
+    "default": 0,
+    "x-order": 5,
+    "description": "Seed (0 for random)"
+   },
+   "prompt": {
     "type": "string",
-    "title": "Output",
-    "format": "uri"
-  },
-  "billing": {
-    "current_description": null,
-    "current_tiers": [
-      {
-        "criteria": [],
-        "description": null,
-        "prices": [
-          {
-            "description": "or 40,000 characters for $1",
-            "metric": "character_input_count",
-            "metric_display": "input character",
-            "price": "$0.025",
-            "title": "per thousand input characters",
-            "type": "per-unit"
-          }
-        ],
-        "title": null
-      }
-    ]
+    "title": "Prompt",
+    "x-order": 0,
+    "description": "Text to synthesize"
+   },
+   "cfg_weight": {
+    "type": "number",
+    "title": "Cfg Weight",
+    "default": 0.5,
+    "maximum": 1,
+    "minimum": 0.2,
+    "x-order": 3,
+    "description": "CFG/Pace weight"
+   },
+   "temperature": {
+    "type": "number",
+    "title": "Temperature",
+    "default": 0.8,
+    "maximum": 5,
+    "minimum": 0.05,
+    "x-order": 4,
+    "description": "Temperature"
+   },
+   "audio_prompt": {
+    "type": "string",
+    "title": "Audio Prompt",
+    "format": "uri",
+    "x-order": 1,
+    "description": "Path to the reference audio file (Optional)"
+   },
+   "exaggeration": {
+    "type": "number",
+    "title": "Exaggeration",
+    "default": 0.5,
+    "maximum": 2,
+    "minimum": 0.25,
+    "x-order": 2,
+    "description": "Exaggeration (Neutral = 0.5, extreme values can be unstable)"
+   }
   }
+ },
+ "output_schema": {
+  "type": "string",
+  "title": "Output",
+  "format": "uri"
+ },
+ "billing": {
+  "current_description": null,
+  "current_tiers": [
+   {
+    "criteria": [],
+    "description": null,
+    "prices": [
+     {
+      "description": "or 40,000 characters for $1",
+      "metric": "character_input_count",
+      "metric_display": "input character",
+      "price": "$0.025",
+      "title": "per thousand input characters",
+      "type": "per-unit"
+     }
+    ],
+    "title": null
+   }
+  ]
+ }
 }
