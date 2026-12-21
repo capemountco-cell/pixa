@@ -11,6 +11,8 @@ export interface AssetRow {
   id: string;
   universe_id: string | null;
   movie_id: string | null;
+  /** The device that uploaded it (see server/device.ts); null for generated assets. */
+  owner_id: string | null;
   kind: AssetKind;
   role: string;
   filename: string;
@@ -71,6 +73,8 @@ export interface CreateAssetInput {
   role: string;
   universeId?: string | null;
   movieId?: string | null;
+  /** The uploading device's owner id. */
+  ownerId?: string | null;
   mime?: string;
   meta?: Record<string, unknown>;
   approved?: boolean;
@@ -89,6 +93,7 @@ export async function createAssetFromFile(input: CreateAssetInput): Promise<Asse
       select * from assets where sha256 = ${hash} and role = ${input.role}
         and universe_id is not distinct from ${input.universeId ?? null}
         and movie_id is not distinct from ${input.movieId ?? null}
+        and owner_id is not distinct from ${input.ownerId ?? null}
       limit 1`;
     if (existing) return existing;
   }
@@ -121,8 +126,8 @@ export async function createAssetFromFile(input: CreateAssetInput): Promise<Asse
     }
   }
   const [row] = await sql<AssetRow[]>`
-    insert into assets (universe_id, movie_id, kind, role, filename, storage_key, mime, bytes, sha256, width, height, duration_s, meta, approved)
-    values (${input.universeId ?? null}, ${input.movieId ?? null}, ${kind}, ${input.role}, ${input.filename}, ${key}, ${mime},
+    insert into assets (owner_id, universe_id, movie_id, kind, role, filename, storage_key, mime, bytes, sha256, width, height, duration_s, meta, approved)
+    values (${input.ownerId ?? null}, ${input.universeId ?? null}, ${input.movieId ?? null}, ${kind}, ${input.role}, ${input.filename}, ${key}, ${mime},
             ${stat.size}, ${hash}, ${width}, ${height}, ${duration}, ${json(meta)}, ${input.approved ?? false})
     returning *`;
   return row!;

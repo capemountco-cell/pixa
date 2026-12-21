@@ -74,6 +74,8 @@ export interface MovieEdit {
 }
 
 export interface MovieRow {
+  /** The device that made it (see server/device.ts); null for movies made before devices. */
+  owner_id: string | null;
   id: string;
   universe_id: string;
   title: string;

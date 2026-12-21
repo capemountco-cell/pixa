@@ -6,8 +6,8 @@ import { publicAsset, uploadFiles } from "@/server/api/studio";
 export const Route = createFileRoute("/api/uploads")({
   server: {
     handlers: {
-      POST: handle(async ({ request }) =>
-        json({ assets: (await uploadFiles(request)).map(publicAsset) }, 201),
+      POST: handle(async ({ request, owner }) =>
+        json({ assets: (await uploadFiles(request, owner)).map(publicAsset) }, 201),
       ),
     },
   },

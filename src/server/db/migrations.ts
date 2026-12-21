@@ -226,4 +226,22 @@ alter table movies add column if not exists preview_approved_at timestamptz;
 alter table universes add column if not exists private boolean not null default false;
 `,
   },
+  {
+    id: 5,
+    name: "device_owners",
+    sql: `
+-- Movies and uploads belong to the device (browser) that made them: a hash of its
+-- private cookie. Rows made before this have no owner until claimed with a claim link.
+alter table movies add column if not exists owner_id text;
+alter table assets add column if not exists owner_id text;
+create index if not exists movies_owner_idx on movies(owner_id, created_at desc);
+create index if not exists assets_owner_idx on assets(owner_id, created_at desc);
+create table if not exists claim_tokens (
+  token_hash text primary key,
+  created_at timestamptz not null default now(),
+  used_at timestamptz,
+  used_by text
+);
+`,
+  },
 ];

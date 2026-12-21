@@ -29,6 +29,7 @@ import { Route as PetsIndexRouteImport } from './routes/pets/index'
 import { Route as PetsIdRouteImport } from './routes/pets/$id'
 import { Route as ApiCharactersIndexRouteImport } from './routes/api/characters/index'
 import { Route as ApiCharactersIdRouteImport } from './routes/api/characters/$id'
+import { Route as ApiClaimIdRouteImport } from './routes/api/claim/$id'
 import { Route as ApiLocationsIndexRouteImport } from './routes/api/locations/index'
 import { Route as ApiLocationsIdRouteImport } from './routes/api/locations/$id'
 import { Route as ApiMediaIdRouteImport } from './routes/api/media/$id'
@@ -141,6 +142,11 @@ const ApiCharactersIdRoute = ApiCharactersIdRouteImport.update({
   path: '/api/characters/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiClaimIdRoute = ApiClaimIdRouteImport.update({
+  id: '/api/claim/$id',
+  path: '/api/claim/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiLocationsIndexRoute = ApiLocationsIndexRouteImport.update({
   id: '/api/locations/',
   path: '/api/locations/',
@@ -217,6 +223,7 @@ export interface FileRoutesByFullPath {
   '/pets/$id': typeof PetsIdRoute
   '/pets/': typeof PetsIndexRoute
   '/api/characters/$id': typeof ApiCharactersIdRoute
+  '/api/claim/$id': typeof ApiClaimIdRoute
   '/api/locations/$id': typeof ApiLocationsIdRoute
   '/api/media/$id': typeof ApiMediaIdRoute
   '/api/models/$': typeof ApiModelsSplatRoute
@@ -250,6 +257,7 @@ export interface FileRoutesByTo {
   '/pets/$id': typeof PetsIdRoute
   '/pets': typeof PetsIndexRoute
   '/api/characters/$id': typeof ApiCharactersIdRoute
+  '/api/claim/$id': typeof ApiClaimIdRoute
   '/api/locations/$id': typeof ApiLocationsIdRoute
   '/api/media/$id': typeof ApiMediaIdRoute
   '/api/models/$': typeof ApiModelsSplatRoute
@@ -284,6 +292,7 @@ export interface FileRoutesById {
   '/pets/$id': typeof PetsIdRoute
   '/pets/': typeof PetsIndexRoute
   '/api/characters/$id': typeof ApiCharactersIdRoute
+  '/api/claim/$id': typeof ApiClaimIdRoute
   '/api/locations/$id': typeof ApiLocationsIdRoute
   '/api/media/$id': typeof ApiMediaIdRoute
   '/api/models/$': typeof ApiModelsSplatRoute
@@ -319,6 +328,7 @@ export interface FileRouteTypes {
     | '/pets/$id'
     | '/pets/'
     | '/api/characters/$id'
+    | '/api/claim/$id'
     | '/api/locations/$id'
     | '/api/media/$id'
     | '/api/models/$'
@@ -352,6 +362,7 @@ export interface FileRouteTypes {
     | '/pets/$id'
     | '/pets'
     | '/api/characters/$id'
+    | '/api/claim/$id'
     | '/api/locations/$id'
     | '/api/media/$id'
     | '/api/models/$'
@@ -385,6 +396,7 @@ export interface FileRouteTypes {
     | '/pets/$id'
     | '/pets/'
     | '/api/characters/$id'
+    | '/api/claim/$id'
     | '/api/locations/$id'
     | '/api/media/$id'
     | '/api/models/$'
@@ -419,6 +431,7 @@ export interface RootRouteChildren {
   PetsIdRoute: typeof PetsIdRoute
   PetsIndexRoute: typeof PetsIndexRoute
   ApiCharactersIdRoute: typeof ApiCharactersIdRoute
+  ApiClaimIdRoute: typeof ApiClaimIdRoute
   ApiLocationsIdRoute: typeof ApiLocationsIdRoute
   ApiMediaIdRoute: typeof ApiMediaIdRoute
   ApiModelsSplatRoute: typeof ApiModelsSplatRoute
@@ -575,6 +588,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCharactersIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/claim/$id': {
+      id: '/api/claim/$id'
+      path: '/api/claim/$id'
+      fullPath: '/api/claim/$id'
+      preLoaderRoute: typeof ApiClaimIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/locations/': {
       id: '/api/locations/'
       path: '/api/locations'
@@ -675,6 +695,7 @@ const rootRouteChildren: RootRouteChildren = {
   PetsIdRoute: PetsIdRoute,
   PetsIndexRoute: PetsIndexRoute,
   ApiCharactersIdRoute: ApiCharactersIdRoute,
+  ApiClaimIdRoute: ApiClaimIdRoute,
   ApiLocationsIdRoute: ApiLocationsIdRoute,
   ApiMediaIdRoute: ApiMediaIdRoute,
   ApiModelsSplatRoute: ApiModelsSplatRoute,

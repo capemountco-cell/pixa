@@ -1,6 +1,7 @@
 import { ZodError } from "zod";
 
 import { ensureMigrated } from "../db/client";
+import { addSetCookie, deviceCookie, deviceSecret, newDeviceSecret, ownerIdFor } from "../device";
 import { BudgetExceededError } from "../predictions";
 
 export class HttpError extends Error {
@@ -38,13 +39,27 @@ export async function readJson<T = Record<string, unknown>>(request: Request): P
 export interface HandlerCtx {
   request: Request;
   params: { id: string; shotId: string; _splat?: string };
+  /** The calling device's owner id (see server/device.ts). */
+  owner: string;
 }
 
 export function handle(
   fn: (ctx: HandlerCtx) => Promise<Response>,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- router supplies a per-route ctx type
 ): (ctx: any) => Promise<Response> {
-  return async (ctx: HandlerCtx) => {
+  return async (ctx: Omit<HandlerCtx, "owner">) => {
+    // The server entry gives every request a device secret; a request that somehow
+    // arrives without one gets a new one here.
+    let secret = deviceSecret(ctx.request);
+    let setCookie: string | null = null;
+    if (!secret) {
+      secret = newDeviceSecret();
+      setCookie = deviceCookie(secret, ctx.request);
+    }
+    const res = await run({ ...ctx, owner: ownerIdFor(secret) });
+    return setCookie ? addSetCookie(res, setCookie) : res;
+  };
+  async function run(ctx: HandlerCtx): Promise<Response> {
     try {
       await ensureMigrated();
       return await fn(ctx);
@@ -64,7 +79,7 @@ export function handle(
       // Business-rule errors thrown by the services are safe to show; redact anything token-like.
       return json({ error: msg.replace(/r8_[A-Za-z0-9]+/g, "r8_***") }, 500);
     }
-  };
+  }
 }
 
 export function notFound(what = "Not found"): never {

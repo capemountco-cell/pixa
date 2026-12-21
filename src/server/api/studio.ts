@@ -15,6 +15,7 @@ import { logEvent } from "../events";
 import { enqueue } from "../queue";
 import { estimateMovieCost } from "../pipeline/cost-estimate";
 import { clearPetSheet, petSheets } from "../pipeline/pets";
+import { assertUsableAssets, canSeeAsset } from "../ownership";
 import {
   cancelMovie,
   createMovie,
@@ -46,7 +47,7 @@ const MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024;
 
 /* ───────────────────────────── uploads & media ───────────────────────────── */
 
-export async function uploadFiles(request: Request): Promise<AssetRow[]> {
+export async function uploadFiles(request: Request, owner: string): Promise<AssetRow[]> {
   const len = Number(request.headers.get("content-length") ?? 0);
   if (len > MAX_UPLOAD_BYTES) throw new HttpError(413, "Upload too large (2 GB max)");
   const form = await request.formData();
@@ -72,6 +73,7 @@ export async function uploadFiles(request: Request): Promise<AssetRow[]> {
           filename: safe,
           role,
           universeId: universe.id,
+          ownerId: owner,
           dedupe: true,
           ...(file.type && file.type !== "application/octet-stream"
             ? { mime: guessMime(safe, file.type) }
@@ -94,10 +96,10 @@ function guessMime(name: string, provided: string): string {
 }
 
 /** Stream a stored asset, honouring HTTP Range requests for video scrubbing. */
-export async function serveMedia(id: string, request: Request): Promise<Response> {
+export async function serveMedia(id: string, request: Request, owner: string): Promise<Response> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const asset = await getAsset(id);
-  if (!asset) notFound();
+  if (!asset || !(await canSeeAsset(asset, owner))) notFound();
   const file = await assetPath(asset);
   const stat = await fs.stat(file).catch(() => undefined);
   if (!stat) notFound("File missing from storage");
@@ -155,12 +157,18 @@ export function publicAsset(a: AssetRow | undefined | null) {
   };
 }
 
-export async function listAssets(opts: { kind?: string; role?: string; limit?: number }) {
+export async function listAssets(
+  opts: { kind?: string; role?: string; limit?: number },
+  owner: string,
+) {
   const sql = await db();
   const limit = Math.min(500, opts.limit ?? 200);
+  // This device's uploads and what its movies made.
   const rows = await sql<AssetRow[]>`
     select * from assets
-    where (${opts.kind ?? null}::text is null or kind = ${opts.kind ?? null})
+    where (owner_id = ${owner}
+        or (owner_id is null and movie_id in (select id from movies where owner_id = ${owner})))
+      and (${opts.kind ?? null}::text is null or kind = ${opts.kind ?? null})
       and (${opts.role ?? null}::text is null or role = any(${(opts.role ?? "").split(",")}::text[]))
     order by created_at desc limit ${limit}`;
   return rows.map(publicAsset);
@@ -176,8 +184,17 @@ export async function estimate(input: unknown) {
   return { ...est, budgetUsd: params.budgetUsd, withinBudget: est.total <= params.budgetUsd };
 }
 
-export async function startMovie(input: unknown) {
-  const movie = await createMovie(input);
+export async function startMovie(input: unknown, owner: string) {
+  const params = MovieParamsSchema.parse(input);
+  await assertUsableAssets(
+    [
+      ...params.referenceAssetIds,
+      ...(params.cast ?? []).flatMap((p) => p.photoAssetIds),
+      ...(params.storyboardAssetId ? [params.storyboardAssetId] : []),
+    ],
+    owner,
+  );
+  const movie = await createMovie(input, { ownerId: owner });
   return { id: movie.id };
 }
 
@@ -239,9 +256,11 @@ function movieSummary(
   };
 }
 
-export async function listMovies() {
+export async function listMovies(owner: string) {
   const sql = await db();
-  const movies = await sql<MovieRow[]>`select * from movies order by created_at desc limit 200`;
+  const movies = await sql<
+    MovieRow[]
+  >`select * from movies where owner_id = ${owner} order by created_at desc limit 200`;
   const costs = await costsFor(movies.map((m) => m.id));
   const thumbs = await sql<{ movie_id: string; thumbnail_asset_id: string }[]>`
     select distinct on (movie_id) movie_id, thumbnail_asset_id from shots
@@ -910,7 +929,7 @@ export async function universeBible() {
 
 /* ───────────────────────────── queue / usage ───────────────────────────── */
 
-export async function queueOverview() {
+export async function queueOverview(owner: string) {
   const sql = await db();
   const jobs = await sql<
     {
@@ -930,7 +949,7 @@ export async function queueOverview() {
     }[]
   >`
     select j.id, j.type, j.movie_id, m.title, j.status, j.attempts, j.max_attempts, j.run_at, j.locked_by, j.locked_until, j.last_error, j.payload, j.updated_at
-    from jobs j left join movies m on m.id = j.movie_id
+    from jobs j join movies m on m.id = j.movie_id and m.owner_id = ${owner}
     where j.status in ('queued','running') or j.updated_at > now() - interval '1 hour'
     order by (j.status = 'running') desc, (j.status = 'queued') desc, j.updated_at desc limit 200`;
   const predictions = await sql<
@@ -947,7 +966,7 @@ export async function queueOverview() {
     }[]
   >`
     select p.id, p.purpose, p.model, p.status, p.estimated_cost, p.movie_id, m.title, p.replicate_id, p.created_at
-    from predictions p left join movies m on m.id = p.movie_id
+    from predictions p join movies m on m.id = p.movie_id and m.owner_id = ${owner}
     where p.status in ('reserved','starting','processing') order by p.created_at`;
   const workers = await sql<
     { key: string; value: { workerId: string; at: string; running: Record<string, number> } }[]
@@ -956,7 +975,7 @@ export async function queueOverview() {
   return { jobs, predictions, workers: workers.map((w) => w.value) };
 }
 
-export async function usage() {
+export async function usage(owner: string) {
   const sql = await db();
   const byModel = await sql<
     {
@@ -974,13 +993,14 @@ export async function usage() {
       count(*) filter (where status in ('failed','canceled','lost'))::int failed,
       coalesce(sum(estimated_cost),0)::float8 estimated,
       coalesce(sum(confirmed_cost),0)::float8 confirmed
-    from predictions group by model, purpose order by confirmed desc`;
+    from predictions where movie_id in (select id from movies where owner_id = ${owner})
+    group by model, purpose order by confirmed desc`;
   const [totals] = await sql<
     { n: number; estimated: number; confirmed: number; video_seconds: number }[]
   >`
     select count(*)::int n, coalesce(sum(estimated_cost),0)::float8 estimated, coalesce(sum(confirmed_cost),0)::float8 confirmed,
       coalesce(sum((units->>'video_output_duration_seconds')::float8) filter (where status = 'succeeded'), 0)::float8 video_seconds
-    from predictions`;
+    from predictions where movie_id in (select id from movies where owner_id = ${owner})`;
   const movies = await sql<
     {
       id: string;
@@ -997,10 +1017,12 @@ export async function usage() {
       coalesce((select sum(confirmed_cost) from predictions p where p.movie_id = m.id), 0)::float8 confirmed,
       (select duration_s from assets a where a.id = m.final_asset_id) final_duration,
       coalesce((select sum((units->>'video_output_duration_seconds')::float8) from predictions p where p.movie_id = m.id and p.status = 'succeeded'), 0)::float8 video_seconds
-    from movies m order by m.created_at desc limit 200`;
+    from movies m where m.owner_id = ${owner} order by m.created_at desc limit 200`;
   const daily = await sql<{ day: string; confirmed: number; estimated: number }[]>`
-    select to_char(date_trunc('day', created_at), 'YYYY-MM-DD') day, coalesce(sum(confirmed_cost),0)::float8 confirmed, coalesce(sum(estimated_cost),0)::float8 estimated
-    from predictions where created_at > now() - interval '60 days' group by 1 order by 1`;
+    select to_char(date_trunc('day', created_at), 'YYYY-MM-DD') as day, coalesce(sum(confirmed_cost),0)::float8 confirmed, coalesce(sum(estimated_cost),0)::float8 estimated
+    from predictions where created_at > now() - interval '60 days'
+      and movie_id in (select id from movies where owner_id = ${owner})
+    group by 1 order by 1`;
   return { byModel, totals, movies, daily };
 }
 

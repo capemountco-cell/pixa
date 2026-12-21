@@ -5,7 +5,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { PET_STEPS, StepHeader } from "@/components/studio/PetFlow";
-import { api, usd, type MovieDetail, type ShotView } from "@/lib/api";
+import { api, ApiError, usd, type MovieDetail, type ShotView } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/pets/$id")({
@@ -69,12 +69,16 @@ const STEP_OF: Record<View, number> = {
   stopped: 5,
 };
 
+/** Another device's movie (or a deleted one) answers 404: say so instead of retrying. */
+const noRetryOn404 = (n: number, e: Error) => !(e instanceof ApiError && e.status === 404) && n < 3;
+
 function PetMoviePage() {
   const { id } = Route.useParams();
   const navigate = useNavigate();
   const detail = useQuery({
     queryKey: ["movie", id],
     queryFn: () => api.get<MovieDetail>(`/api/movies/${id}`),
+    retry: noRetryOn404,
     refetchInterval: (q) => {
       const s = q.state.data?.movie.status;
       return s === "running" || s === "queued" ? 4000 : 20_000;
@@ -83,6 +87,7 @@ function PetMoviePage() {
   const cast = useQuery({
     queryKey: ["cast", id],
     queryFn: () => api.get<CastInfo>(`/api/movies/${id}/cast`),
+    retry: noRetryOn404,
     refetchInterval: () => {
       const s = detail.data?.movie.status;
       return s === "running" || s === "queued" ? 4000 : 20_000;
@@ -98,7 +103,13 @@ function PetMoviePage() {
   if (!detail.data)
     return (
       <div className="mx-auto max-w-md px-4 py-16 text-center text-sm text-muted-foreground">
-        {(detail.error as Error | null)?.message ?? "Movie not found"}
+        <p className="font-display text-2xl font-bold text-foreground">Movie not found</p>
+        <p className="mt-2">
+          Movies are private to the device that made them. Open it on that phone or browser.
+        </p>
+        <Link to="/pets" className="mt-6 inline-block font-semibold text-primary">
+          Make your own
+        </Link>
       </div>
     );
 
@@ -556,16 +567,29 @@ function Rendering({ detail }: { detail: MovieDetail }) {
 function Watch({ id, detail }: { id: string; detail: MovieDetail }) {
   const m = detail.movie;
   const en = m.subtitleTracks.find((t) => t.language === "en") ?? m.subtitleTracks[0];
+  const [sharing, setSharing] = useState(false);
+  // Movies are private to this device, so share the video file itself, not a link.
   const share = async () => {
-    const url = window.location.href;
+    if (!m.finalUrl) return;
+    setSharing(true);
     try {
-      if (navigator.share) await navigator.share({ title: m.title, url });
-      else {
-        await navigator.clipboard.writeText(url);
-        toast.success("Link copied");
+      const blob = await (await fetch(m.finalUrl)).blob();
+      const name = `${(m.title || "pet-movie").replace(/[^\w-]+/g, "-")}.mp4`;
+      const file = new File([blob], name, { type: "video/mp4" });
+      if (navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], title: m.title });
+      } else {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(file);
+        a.download = name;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+        toast.success("Saved the video: share it from your downloads");
       }
-    } catch {
-      /* the share sheet was closed */
+    } catch (e) {
+      if ((e as Error).name !== "AbortError") toast.error("Could not share the video");
+    } finally {
+      setSharing(false);
     }
   };
   return (
@@ -606,9 +630,11 @@ function Watch({ id, detail }: { id: string; detail: MovieDetail }) {
         <button
           type="button"
           onClick={() => void share()}
+          disabled={sharing || !m.finalUrl}
           className="inline-flex min-h-13 items-center justify-center gap-2 rounded-2xl border border-border text-[15px] font-semibold"
         >
-          <Share2 className="h-4 w-4" /> Share
+          {sharing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Share2 className="h-4 w-4" />}{" "}
+          Share video
         </button>
       </div>
       <Link

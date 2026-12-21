@@ -432,6 +432,8 @@ describe("provider rejections", () => {
     const msg =
       "ModelError: The input or output was flagged as sensitive. (E005): The request failed because the output audio may be related to copyright restrictions.";
     expect(isAudioCopyrightRejection(msg)).toBe(true);
-    expect(isAudioCopyrightRejection("The input or output was flagged as sensitive. (E005)")).toBe(false);
+    expect(isAudioCopyrightRejection("The input or output was flagged as sensitive. (E005)")).toBe(
+      false,
+    );
   });
 });

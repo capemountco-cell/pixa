@@ -34,7 +34,10 @@ export interface JobContext {
   onWait: () => Promise<boolean | void>;
 }
 
-export async function createMovie(input: unknown): Promise<MovieRow> {
+export async function createMovie(
+  input: unknown,
+  opts: { ownerId?: string | null } = {},
+): Promise<MovieRow> {
   const params: MovieParams = MovieParamsSchema.parse(input);
   const settings = await getSettings();
   const sql = await db();
@@ -71,8 +74,8 @@ export async function createMovie(input: unknown): Promise<MovieRow> {
     );
   }
   const [movie] = await sql<MovieRow[]>`
-    insert into movies (universe_id, mode, params, estimated_cost, title)
-    values (${universe.id}, ${params.mode}, ${json(params)}, ${est.total}, ${params.mode === "storyboard" ? "Storyboard execution" : "New episode"})
+    insert into movies (owner_id, universe_id, mode, params, estimated_cost, title)
+    values (${opts.ownerId ?? null}, ${universe.id}, ${params.mode}, ${json(params)}, ${est.total}, ${params.mode === "storyboard" ? "Storyboard execution" : "New episode"})
     returning *`;
   // Uploaded references belong to the universe library for reuse.
   if (params.cast?.length) {

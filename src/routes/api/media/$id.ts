@@ -6,7 +6,7 @@ import { serveMedia } from "@/server/api/studio";
 export const Route = createFileRoute("/api/media/$id")({
   server: {
     handlers: {
-      GET: handle(async ({ request, params }) => serveMedia(params.id, request)),
+      GET: handle(async ({ request, params, owner }) => serveMedia(params.id, request, owner)),
     },
   },
 });

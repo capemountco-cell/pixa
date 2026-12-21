@@ -7,6 +7,8 @@
  *   tsx scripts/make-movie.ts status <movieId>     # status, stage, spend, preview / output files
  *   tsx scripts/make-movie.ts approve <movieId>    # approve the preview frames and render
  *   tsx scripts/make-movie.ts resume <movieId>     # resume a paused or failed movie
+ *   tsx scripts/make-movie.ts claim-link           # one-time link: open it in your browser to
+ *                                                  # own every movie made here or before devices
  */
 import path from "node:path";
 
@@ -14,6 +16,7 @@ import { assetPath, createAssetFromFile, getAsset } from "../src/server/assets";
 import { closeDb, ensureMigrated, sql } from "../src/server/db/client";
 import { approvePreview, movieAction } from "../src/server/api/studio";
 import { createMovie } from "../src/server/pipeline/orchestrator";
+import { createClaimToken } from "../src/server/ownership";
 import { getMovie } from "../src/server/repo";
 
 function flag(args: string[], name: string): string | undefined {
@@ -93,8 +96,13 @@ async function main() {
   } else if (cmd === "resume" && args[0]) {
     await movieAction(args[0], { action: "resume" });
     console.log("resumed");
+  } else if (cmd === "claim-link") {
+    const token = await createClaimToken();
+    console.log(
+      `Open this once, within 24 hours, in the browser that should own the movies with no owner:\n  ${process.env["PUBLIC_BASE_URL"] ?? "http://localhost:3000"}/api/claim/${token}`,
+    );
   } else {
-    console.log("usage: make-movie.ts create|status|approve|resume …");
+    console.log("usage: make-movie.ts create|status|approve|resume|claim-link …");
   }
   await closeDb();
 }
