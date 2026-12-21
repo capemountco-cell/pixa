@@ -14,6 +14,7 @@ import { db, json as pgJson } from "../db/client";
 import { logEvent } from "../events";
 import { enqueue } from "../queue";
 import { estimateMovieCost } from "../pipeline/cost-estimate";
+import { clearPetSheet, petSheets } from "../pipeline/pets";
 import {
   cancelMovie,
   createMovie,
@@ -217,6 +218,7 @@ function movieSummary(
     id: m.id,
     title: m.title,
     mode: m.mode,
+    isPetMovie: !!m.params.cast?.length,
     status: m.status,
     stage: m.stage,
     stageProgress: m.stage_progress,
@@ -531,10 +533,81 @@ export async function approvePreview(movieId: string) {
   if (!movie) notFound("Movie not found");
   if (movie.status !== "awaiting_approval")
     throw new HttpError(409, "There is no preview waiting for approval");
+  if (awaitingCast(movie)) throw new HttpError(409, "Approve your pets' character sheets first");
   const sql = await db();
   await sql`update movies set preview_approved_at = now(), status = 'running', stage = 'rendering',
     stage_progress = 0, updated_at = now() where id = ${movieId} and status = 'awaiting_approval'`;
   await logEvent(movieId, "rendering", "Preview approved — rendering the movie");
+  await enqueue(JOB_ADVANCE, { movieId, dedupeKey: `advance:${movieId}` });
+  return { ok: true };
+}
+
+/* ─────────────────────────────── pet movies ─────────────────────────────── */
+
+function awaitingCast(movie: MovieRow): boolean {
+  return !!movie.params.cast?.length && movie.params.castApproved === false;
+}
+
+/** Each pet in a pet movie with their photos and generated character sheet. */
+export async function castDetail(movieId: string) {
+  const movie = await getMovie(movieId);
+  if (!movie) notFound("Movie not found");
+  const cast = movie.params.cast ?? [];
+  const sheets = await petSheets(movie.universe_id, cast);
+  return {
+    awaitingApproval: movie.status === "awaiting_approval" && awaitingCast(movie),
+    approved: movie.params.castApproved !== false,
+    concept: movie.params.concept ?? null,
+    pets: sheets.map((s) => ({
+      name: s.pet.name,
+      sex: s.pet.sex,
+      looks: s.pet.looks,
+      personality: s.pet.personality,
+      characterId: s.characterId,
+      code: s.code,
+      photoUrls: s.pet.photoAssetIds.map((id) => `/api/media/${id}`),
+      sheet: s.views.map((v) => ({ view: v.view, url: `/api/media/${v.assetId}` })),
+      correction: s.note,
+    })),
+  };
+}
+
+/** The owner approves every pet's look: the storyboard frames are drawn next. */
+export async function approveCast(movieId: string) {
+  const movie = await getMovie(movieId);
+  if (!movie) notFound("Movie not found");
+  if (!(movie.status === "awaiting_approval" && awaitingCast(movie)))
+    throw new HttpError(409, "No character sheets are waiting for approval");
+  await updateMovie(movieId, {
+    params: { ...movie.params, castApproved: true },
+    status: "running",
+  });
+  const sql = await db();
+  await sql`update characters set approved = true where universe_id = ${movie.universe_id}`;
+  await logEvent(movieId, "previewing", "Pets approved — drawing the storyboard frames");
+  await enqueue(JOB_ADVANCE, { movieId, dedupeKey: `advance:${movieId}` });
+  return { ok: true };
+}
+
+const RedrawPetSchema = z.object({ note: z.string().max(1000).default("") });
+
+/** Draw one pet's character sheet again, with what the owner says is wrong. */
+export async function redrawPet(movieId: string, characterId: string, input: unknown) {
+  const { note } = RedrawPetSchema.parse(input);
+  const movie = await getMovie(movieId);
+  if (!movie) notFound("Movie not found");
+  if (!(movie.status === "awaiting_approval" && awaitingCast(movie)))
+    throw new HttpError(409, "Pets can be redrawn only while their sheets wait for approval");
+  const sheets = await petSheets(movie.universe_id, movie.params.cast ?? []);
+  const pet = sheets.find((s) => s.characterId === characterId);
+  if (!pet) notFound("That pet is not in this movie");
+  await clearPetSheet(characterId, note);
+  await updateMovie(movieId, { status: "running", stage: "characters", stage_progress: 0 });
+  await logEvent(
+    movieId,
+    "characters",
+    `Redrawing ${pet.pet.name}${note.trim() ? ` — note: ${note.trim()}` : ""}`,
+  );
   await enqueue(JOB_ADVANCE, { movieId, dedupeKey: `advance:${movieId}` });
   return { ok: true };
 }

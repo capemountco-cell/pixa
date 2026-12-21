@@ -13,6 +13,7 @@ import {
   setStage,
   updateMovie,
   type MovieRow,
+  type UniverseRow,
 } from "../repo";
 import { getSettings } from "../settings";
 import { replicate } from "../replicate/client";
@@ -21,6 +22,7 @@ import { prepareCharacters, prepareSetElements } from "./casting";
 import { estimateMovieCost } from "./cost-estimate";
 import { editAndExport, produceAudio } from "./postproduction";
 import { makePreviews, previewEnabled } from "./preview";
+import { interleavedPhotoIds, linkPetPhotos, petBrief, photoFilenames } from "./pets";
 import { renderShot, WaitForDependencyError } from "./render";
 import { createStoryboard, StoryboardInvalidError, writeScreenplay } from "./writing";
 
@@ -35,7 +37,31 @@ export interface JobContext {
 export async function createMovie(input: unknown): Promise<MovieRow> {
   const params: MovieParams = MovieParamsSchema.parse(input);
   const settings = await getSettings();
-  const universe = await getOrCreateDefaultUniverse();
+  const sql = await db();
+  let universe;
+  if (params.cast?.length) {
+    // A pet movie gets a universe of its own, so its characters start from these
+    // pets' photos alone and never mix with another production's cast.
+    const cast = params.cast;
+    params.mode = "story";
+    params.concept = params.concept ?? params.storyline;
+    params.storyline = petBrief(
+      { ...params, storyline: params.concept },
+      cast,
+      await photoFilenames(cast),
+    );
+    params.referenceAssetIds = interleavedPhotoIds(cast);
+    params.castApproved = false;
+    const names = cast.map((p) => p.name);
+    const label =
+      names.length > 1 ? `${names.slice(0, -1).join(", ")} & ${names.at(-1)}` : names[0];
+    [universe] = await sql<
+      UniverseRow[]
+    >`insert into universes (name, private) values (${`${label}'s movie`}, true) returning *`;
+  } else {
+    universe = await getOrCreateDefaultUniverse();
+  }
+  if (!universe) throw new Error("Could not create the universe");
   if (params.budgetUsd === undefined) params.budgetUsd = settings.production.defaultBudgetUsd;
   if (!params.subtitleLanguages.length) params.subtitleLanguages = params.languages;
   const est = await estimateMovieCost(params, settings);
@@ -44,13 +70,14 @@ export async function createMovie(input: unknown): Promise<MovieRow> {
       `Estimated cost $${est.total.toFixed(2)} exceeds the $${params.budgetUsd.toFixed(2)} budget. Raise the budget or choose Draft quality / a shorter duration.`,
     );
   }
-  const sql = await db();
   const [movie] = await sql<MovieRow[]>`
     insert into movies (universe_id, mode, params, estimated_cost, title)
     values (${universe.id}, ${params.mode}, ${json(params)}, ${est.total}, ${params.mode === "storyboard" ? "Storyboard execution" : "New episode"})
     returning *`;
   // Uploaded references belong to the universe library for reuse.
-  if (params.referenceAssetIds.length) {
+  if (params.cast?.length) {
+    await sql`update assets set universe_id = ${universe.id} where id = any(${params.referenceAssetIds}::uuid[])`;
+  } else if (params.referenceAssetIds.length) {
     await sql`update assets set universe_id = ${universe.id} where id = any(${params.referenceAssetIds}::uuid[]) and universe_id is null`;
   }
   await logEvent(
@@ -143,6 +170,16 @@ export async function advanceMovie(movieId: string, ctx: JobContext): Promise<vo
         onWait: ctx.onWait,
         ...(movie.params.storyline ? { brief: movie.params.storyline } : {}),
       });
+      if (movie.params.cast?.length) {
+        const missing = await linkPetPhotos(movie.universe_id, movie.params.cast);
+        if (missing.length)
+          await logEvent(
+            movieId,
+            "analyzing",
+            `Could not match ${missing.join(", ")} to a character; their extra photos were not linked`,
+            { level: "warn" },
+          );
+      }
       universe = (await getUniverse(movie.universe_id))!;
       // 2. Screenplay
       await stageProgress(movieId, "writing", 0.1);
@@ -199,6 +236,16 @@ export async function advanceMovie(movieId: string, ctx: JobContext): Promise<vo
 
     // 5b. Preview: one cheap frame per shot, approved before any paid video render.
     if (movie.stage === "previewing") {
+      // Pet movies: the owner checks every pet's character sheet before any frame is drawn.
+      if (movie.params.cast?.length && movie.params.castApproved === false) {
+        await updateMovie(movieId, { status: "awaiting_approval" });
+        await logEvent(
+          movieId,
+          "characters",
+          "Your pets' character sheets are ready. Check each one against your photos, then approve to draw the storyboard.",
+        );
+        return;
+      }
       if (previewEnabled(movie, settings) && !movie.preview_approved_at) {
         // A shot edited during preview may bring in a character or place with no sheet yet.
         await prepareCharacters(movie, movie.storyboard!, bible, settings, ctx.onWait);

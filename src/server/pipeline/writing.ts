@@ -1,3 +1,4 @@
+import { petRules } from "./pets";
 import { z } from "zod";
 
 import {
@@ -236,7 +237,7 @@ export async function createStoryboard(
     task: "storyboard",
     model: settings.models.planner,
     system: withRating(STORYBOARD_SYSTEM, ratingOf(movie, settings)),
-    prompt: `Create the complete shot-by-shot storyboard for "${screenplay.title}". Target ${target.min}–${target.max} shots totalling ${movie.params.durationSeconds}s of edited footage. Vertical 9:16.${followUpload}`,
+    prompt: `Create the complete shot-by-shot storyboard for "${screenplay.title}". Target ${target.min}–${target.max} shots totalling ${movie.params.durationSeconds}s of edited footage. Vertical 9:16.${followUpload}${movie.params.cast?.length ? `\n${petRules(movie.params)}` : ""}`,
     context,
     schema: StoryboardSchema,
     purposeKey: `movie:${movie.id}:storyboard:v${movie.storyboard_version + 1}`,

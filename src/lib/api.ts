@@ -85,6 +85,8 @@ export function uploadFiles(
 }
 
 export interface MovieSummary {
+  /** Made in the pet movie flow (/pets). */
+  isPetMovie: boolean;
   id: string;
   title: string;
   mode: MovieParams["mode"];

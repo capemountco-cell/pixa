@@ -218,4 +218,12 @@ alter table shots add column if not exists preview_note text;
 alter table movies add column if not exists preview_approved_at timestamptz;
 `,
   },
+  {
+    id: 4,
+    name: "private_universes",
+    sql: `
+-- A pet movie's universe holds only that movie's cast; it is never the studio's main one.
+alter table universes add column if not exists private boolean not null default false;
+`,
+  },
 ];

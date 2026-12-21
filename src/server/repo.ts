@@ -15,6 +15,8 @@ export interface UniverseRow {
   name: string;
   bible: ProductionBible | null;
   analysis_status: string;
+  /** A pet movie's own universe: never picked as the studio's main universe. */
+  private: boolean;
   created_at: Date;
   updated_at: Date;
 }
@@ -144,7 +146,9 @@ export interface TakeRow {
 
 export async function getOrCreateDefaultUniverse(): Promise<UniverseRow> {
   const sql = await db();
-  const [u] = await sql<UniverseRow[]>`select * from universes order by created_at asc limit 1`;
+  const [u] = await sql<
+    UniverseRow[]
+  >`select * from universes where not private order by created_at asc limit 1`;
   if (u) return u;
   const [created] = await sql<
     UniverseRow[]

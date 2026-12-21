@@ -6,6 +6,7 @@ import {
   Images,
   LayoutList,
   MapPin,
+  PawPrint,
   Settings,
   Sparkles,
   Users,
@@ -17,6 +18,7 @@ import { cn } from "@/lib/utils";
 
 const NAV = [
   { to: "/", label: "Movies", icon: Film, exact: true },
+  { to: "/pets", label: "Pet movie", icon: PawPrint },
   { to: "/characters", label: "Characters", icon: Users },
   { to: "/storyboards", label: "Storyboards", icon: Clapperboard },
   { to: "/locations", label: "Locations", icon: MapPin },

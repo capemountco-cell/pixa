@@ -11,7 +11,8 @@ export const StudioSettingsSchema = z.object({
     transcription: z.string().default("openai/whisper"),
     /** "elevenlabs/<model_id>" uses ElevenLabs (needs ELEVENLABS_API_KEY); otherwise a Replicate model. */
     tts: z.string().default("elevenlabs/eleven_multilingual_v2"),
-    music: z.string().default("stability-ai/stable-audio-2.5"),
+    /** "elevenlabs/music_v1" uses ElevenLabs (needs ELEVENLABS_API_KEY); otherwise a Replicate model. */
+    music: z.string().default("elevenlabs/music_v1"),
     sfx: z.string().default("stability-ai/stable-audio-2.5"),
   }),
   production: z.object({
@@ -89,9 +90,22 @@ export const QUALITY_PRESETS = {
 } as const;
 export type Quality = keyof typeof QUALITY_PRESETS;
 
+/** One pet starring in a pet movie: their photos and the owner's description. */
+export const PetSchema = z.object({
+  name: z.string().trim().min(1).max(40),
+  sex: z.enum(["male", "female"]),
+  /** Breed, coat, eye colour, markings. */
+  looks: z.string().trim().min(3).max(600),
+  personality: z.string().trim().max(600).default(""),
+  photoAssetIds: z.array(z.string().uuid()).min(1).max(8),
+});
+export type Pet = z.infer<typeof PetSchema>;
+
 export const MovieParamsSchema = z.object({
   mode: z.enum(["automatic", "story", "storyboard"]),
-  storyline: z.string().max(4000).default(""),
+  storyline: z.string().max(12000).default(""),
+  /** Pet movie: the owner's idea in their own words (the storyline holds the full brief). */
+  concept: z.string().max(2000).optional(),
   genre: z.string().default("romantic comedy"),
   durationSeconds: z.number().int().min(10).max(600).default(150),
   characterIds: z.array(z.string()).default([]),
@@ -109,6 +123,16 @@ export const MovieParamsSchema = z.object({
   storyboardAssetId: z.string().optional(),
   videoModel: z.string().optional(),
   audioMode: z.enum(["native", "voice_refs", "tts_lipsync"]).optional(),
+  /** Pet movie: the animals starring, each from their own photos. */
+  cast: z.array(PetSchema).max(6).optional(),
+  /** Pet movie: people appear only as legs, feet and hands, never faces. */
+  peopleAsLimbsOnly: z.boolean().optional(),
+  /** Pet movie: the pets talk (voices and lip-sync); off means no dialogue. */
+  petsTalk: z.boolean().optional(),
+  /** Add a music score. Unset follows Settings. */
+  music: z.boolean().optional(),
+  /** Pet movie: the owner approved every pet's character sheet. */
+  castApproved: z.boolean().optional(),
 });
 export type MovieParams = z.infer<typeof MovieParamsSchema>;
 

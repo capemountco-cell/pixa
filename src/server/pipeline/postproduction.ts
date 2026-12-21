@@ -6,6 +6,7 @@ import type { StudioSettings } from "@/domain/settings";
 
 import { generateJson } from "../ai/llm";
 import { generateAudioClip, transcribe } from "../ai/media-models";
+import { effectiveMusicModel, wantsScore } from "../ai/voices";
 import { assetPath, createAssetFromFile, getAsset, type AssetRow } from "../assets";
 import { db } from "../db/client";
 import { logEvent } from "../events";
@@ -53,10 +54,10 @@ export async function produceAudio(
     sfx: movie.edit.audio?.sfx ?? [],
   };
   try {
-    if (settings.production.addScore && !audio.scoreAssetId) {
+    if (wantsScore(movie.params, settings) && !audio.scoreAssetId) {
       const cues = sb.music.cues.map((c) => `${Math.round(c.at)}s: ${c.description}`).join("; ");
       const score = await generateAudioClip({
-        model: settings.models.music,
+        model: effectiveMusicModel(settings),
         prompt: `Original instrumental film score, no vocals. ${sb.music.style || bible?.style.music_style || "playful romantic-comedy orchestral score with pizzicato strings, light woodwinds and a warm waltz feel"}. Structure: ${cues || "light opening, rising comedic tension, warm resolution"}. ${Math.round(total)} seconds.`,
         negative: "vocals, singing, lyrics, speech",
         seconds: total,

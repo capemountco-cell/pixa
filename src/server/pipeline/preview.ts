@@ -63,9 +63,15 @@ export function previewPrompt(
  */
 export function withoutCameraWords(text: string): string {
   return text
-    .replace(/,?\s*(?:shot|filmed|captured) (?:on|with) (?:an? )?(?:[\w-]+ )?cameras?(?: lens(?:es)?)?/gi, "")
+    .replace(
+      /,?\s*(?:shot|filmed|captured) (?:on|with) (?:an? )?(?:[\w-]+ )?cameras?(?: lens(?:es)?)?/gi,
+      "",
+    )
     .replace(/\b(?:cinema |film |movie |handheld )?camera lens(?:es)?\b/gi, "lens")
-    .replace(/\b(?:the )?(?:cinema |film |movie |handheld )?camera (?:sits|is placed|is) (?:on|at)\b/gi, "the view is from")
+    .replace(
+      /\b(?:the )?(?:cinema |film |movie |handheld )?camera (?:sits|is placed|is) (?:on|at)\b/gi,
+      "the view is from",
+    )
     .replace(/\b(?:cinema |film |movie )?camera\b/gi, "view")
     .replace(/\bcameras\b/gi, "views")
     .replace(/\s{2,}/g, " ");

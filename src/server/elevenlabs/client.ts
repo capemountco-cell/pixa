@@ -109,6 +109,32 @@ export async function textToSpeech(req: TtsRequest): Promise<Buffer> {
   return Buffer.from(await res.arrayBuffer());
 }
 
+/** Music lengths the ElevenLabs music API accepts. */
+export const MUSIC_MIN_MS = 10_000;
+export const MUSIC_MAX_MS = 300_000;
+
+/**
+ * Compose an instrumental music track; returns MP3 bytes. The music service answers
+ * "system busy" (429) at times, so this waits longer between tries than other calls.
+ */
+export async function composeMusic(req: { prompt: string; lengthMs: number }): Promise<Buffer> {
+  const lengthMs = Math.round(Math.min(MUSIC_MAX_MS, Math.max(MUSIC_MIN_MS, req.lengthMs)));
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const res = await call("POST", "/v1/music?output_format=mp3_44100_128", {
+        prompt: req.prompt.slice(0, 4000),
+        music_length_ms: lengthMs,
+        model_id: "music_v1",
+        force_instrumental: true,
+      });
+      return Buffer.from(await res.arrayBuffer());
+    } catch (e) {
+      if (!(e instanceof ElevenLabsError) || e.status !== 429 || attempt >= 5) throw e;
+      await new Promise((r) => setTimeout(r, 30_000));
+    }
+  }
+}
+
 export interface VoicePreview {
   generated_voice_id: string;
   audio_base_64: string;

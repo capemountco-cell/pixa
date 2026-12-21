@@ -25,6 +25,8 @@ import { Route as ApiUniverseRouteImport } from './routes/api/universe'
 import { Route as ApiUploadsRouteImport } from './routes/api/uploads'
 import { Route as ApiUsageRouteImport } from './routes/api/usage'
 import { Route as MoviesIdRouteImport } from './routes/movies/$id'
+import { Route as PetsIndexRouteImport } from './routes/pets/index'
+import { Route as PetsIdRouteImport } from './routes/pets/$id'
 import { Route as ApiCharactersIndexRouteImport } from './routes/api/characters/index'
 import { Route as ApiCharactersIdRouteImport } from './routes/api/characters/$id'
 import { Route as ApiLocationsIndexRouteImport } from './routes/api/locations/index'
@@ -36,6 +38,7 @@ import { Route as ApiSettingsIndexRouteImport } from './routes/api/settings/inde
 import { Route as ApiSettingsRefreshRouteImport } from './routes/api/settings/refresh'
 import { Route as ApiWebhooksReplicateRouteImport } from './routes/api/webhooks/replicate'
 import { Route as ApiMoviesIdIndexRouteImport } from './routes/api/movies/$id/index'
+import { Route as ApiMoviesIdCastRouteImport } from './routes/api/movies/$id/cast'
 import { Route as ApiMoviesIdShotsShotIdRouteImport } from './routes/api/movies/$id/shots/$shotId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -118,6 +121,16 @@ const MoviesIdRoute = MoviesIdRouteImport.update({
   path: '/movies/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PetsIndexRoute = PetsIndexRouteImport.update({
+  id: '/pets/',
+  path: '/pets/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PetsIdRoute = PetsIdRouteImport.update({
+  id: '/pets/$id',
+  path: '/pets/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiCharactersIndexRoute = ApiCharactersIndexRouteImport.update({
   id: '/api/characters/',
   path: '/api/characters/',
@@ -173,6 +186,11 @@ const ApiMoviesIdIndexRoute = ApiMoviesIdIndexRouteImport.update({
   path: '/api/movies/$id/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMoviesIdCastRoute = ApiMoviesIdCastRouteImport.update({
+  id: '/api/movies/$id/cast',
+  path: '/api/movies/$id/cast',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiMoviesIdShotsShotIdRoute = ApiMoviesIdShotsShotIdRouteImport.update({
   id: '/api/movies/$id/shots/$shotId',
   path: '/api/movies/$id/shots/$shotId',
@@ -196,6 +214,8 @@ export interface FileRoutesByFullPath {
   '/api/uploads': typeof ApiUploadsRoute
   '/api/usage': typeof ApiUsageRoute
   '/movies/$id': typeof MoviesIdRoute
+  '/pets/$id': typeof PetsIdRoute
+  '/pets/': typeof PetsIndexRoute
   '/api/characters/$id': typeof ApiCharactersIdRoute
   '/api/locations/$id': typeof ApiLocationsIdRoute
   '/api/media/$id': typeof ApiMediaIdRoute
@@ -206,6 +226,7 @@ export interface FileRoutesByFullPath {
   '/api/locations/': typeof ApiLocationsIndexRoute
   '/api/movies/': typeof ApiMoviesIndexRoute
   '/api/settings/': typeof ApiSettingsIndexRoute
+  '/api/movies/$id/cast': typeof ApiMoviesIdCastRoute
   '/api/movies/$id/': typeof ApiMoviesIdIndexRoute
   '/api/movies/$id/shots/$shotId': typeof ApiMoviesIdShotsShotIdRoute
 }
@@ -226,6 +247,8 @@ export interface FileRoutesByTo {
   '/api/uploads': typeof ApiUploadsRoute
   '/api/usage': typeof ApiUsageRoute
   '/movies/$id': typeof MoviesIdRoute
+  '/pets/$id': typeof PetsIdRoute
+  '/pets': typeof PetsIndexRoute
   '/api/characters/$id': typeof ApiCharactersIdRoute
   '/api/locations/$id': typeof ApiLocationsIdRoute
   '/api/media/$id': typeof ApiMediaIdRoute
@@ -236,6 +259,7 @@ export interface FileRoutesByTo {
   '/api/locations': typeof ApiLocationsIndexRoute
   '/api/movies': typeof ApiMoviesIndexRoute
   '/api/settings': typeof ApiSettingsIndexRoute
+  '/api/movies/$id/cast': typeof ApiMoviesIdCastRoute
   '/api/movies/$id': typeof ApiMoviesIdIndexRoute
   '/api/movies/$id/shots/$shotId': typeof ApiMoviesIdShotsShotIdRoute
 }
@@ -257,6 +281,8 @@ export interface FileRoutesById {
   '/api/uploads': typeof ApiUploadsRoute
   '/api/usage': typeof ApiUsageRoute
   '/movies/$id': typeof MoviesIdRoute
+  '/pets/$id': typeof PetsIdRoute
+  '/pets/': typeof PetsIndexRoute
   '/api/characters/$id': typeof ApiCharactersIdRoute
   '/api/locations/$id': typeof ApiLocationsIdRoute
   '/api/media/$id': typeof ApiMediaIdRoute
@@ -267,6 +293,7 @@ export interface FileRoutesById {
   '/api/locations/': typeof ApiLocationsIndexRoute
   '/api/movies/': typeof ApiMoviesIndexRoute
   '/api/settings/': typeof ApiSettingsIndexRoute
+  '/api/movies/$id/cast': typeof ApiMoviesIdCastRoute
   '/api/movies/$id/': typeof ApiMoviesIdIndexRoute
   '/api/movies/$id/shots/$shotId': typeof ApiMoviesIdShotsShotIdRoute
 }
@@ -289,6 +316,8 @@ export interface FileRouteTypes {
     | '/api/uploads'
     | '/api/usage'
     | '/movies/$id'
+    | '/pets/$id'
+    | '/pets/'
     | '/api/characters/$id'
     | '/api/locations/$id'
     | '/api/media/$id'
@@ -299,6 +328,7 @@ export interface FileRouteTypes {
     | '/api/locations/'
     | '/api/movies/'
     | '/api/settings/'
+    | '/api/movies/$id/cast'
     | '/api/movies/$id/'
     | '/api/movies/$id/shots/$shotId'
   fileRoutesByTo: FileRoutesByTo
@@ -319,6 +349,8 @@ export interface FileRouteTypes {
     | '/api/uploads'
     | '/api/usage'
     | '/movies/$id'
+    | '/pets/$id'
+    | '/pets'
     | '/api/characters/$id'
     | '/api/locations/$id'
     | '/api/media/$id'
@@ -329,6 +361,7 @@ export interface FileRouteTypes {
     | '/api/locations'
     | '/api/movies'
     | '/api/settings'
+    | '/api/movies/$id/cast'
     | '/api/movies/$id'
     | '/api/movies/$id/shots/$shotId'
   id:
@@ -349,6 +382,8 @@ export interface FileRouteTypes {
     | '/api/uploads'
     | '/api/usage'
     | '/movies/$id'
+    | '/pets/$id'
+    | '/pets/'
     | '/api/characters/$id'
     | '/api/locations/$id'
     | '/api/media/$id'
@@ -359,6 +394,7 @@ export interface FileRouteTypes {
     | '/api/locations/'
     | '/api/movies/'
     | '/api/settings/'
+    | '/api/movies/$id/cast'
     | '/api/movies/$id/'
     | '/api/movies/$id/shots/$shotId'
   fileRoutesById: FileRoutesById
@@ -380,6 +416,8 @@ export interface RootRouteChildren {
   ApiUploadsRoute: typeof ApiUploadsRoute
   ApiUsageRoute: typeof ApiUsageRoute
   MoviesIdRoute: typeof MoviesIdRoute
+  PetsIdRoute: typeof PetsIdRoute
+  PetsIndexRoute: typeof PetsIndexRoute
   ApiCharactersIdRoute: typeof ApiCharactersIdRoute
   ApiLocationsIdRoute: typeof ApiLocationsIdRoute
   ApiMediaIdRoute: typeof ApiMediaIdRoute
@@ -390,6 +428,7 @@ export interface RootRouteChildren {
   ApiLocationsIndexRoute: typeof ApiLocationsIndexRoute
   ApiMoviesIndexRoute: typeof ApiMoviesIndexRoute
   ApiSettingsIndexRoute: typeof ApiSettingsIndexRoute
+  ApiMoviesIdCastRoute: typeof ApiMoviesIdCastRoute
   ApiMoviesIdIndexRoute: typeof ApiMoviesIdIndexRoute
   ApiMoviesIdShotsShotIdRoute: typeof ApiMoviesIdShotsShotIdRoute
 }
@@ -508,6 +547,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MoviesIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/pets/': {
+      id: '/pets/'
+      path: '/pets'
+      fullPath: '/pets/'
+      preLoaderRoute: typeof PetsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/pets/$id': {
+      id: '/pets/$id'
+      path: '/pets/$id'
+      fullPath: '/pets/$id'
+      preLoaderRoute: typeof PetsIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/characters/': {
       id: '/api/characters/'
       path: '/api/characters'
@@ -585,6 +638,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMoviesIdIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/movies/$id/cast': {
+      id: '/api/movies/$id/cast'
+      path: '/api/movies/$id/cast'
+      fullPath: '/api/movies/$id/cast'
+      preLoaderRoute: typeof ApiMoviesIdCastRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/movies/$id/shots/$shotId': {
       id: '/api/movies/$id/shots/$shotId'
       path: '/api/movies/$id/shots/$shotId'
@@ -612,6 +672,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiUploadsRoute: ApiUploadsRoute,
   ApiUsageRoute: ApiUsageRoute,
   MoviesIdRoute: MoviesIdRoute,
+  PetsIdRoute: PetsIdRoute,
+  PetsIndexRoute: PetsIndexRoute,
   ApiCharactersIdRoute: ApiCharactersIdRoute,
   ApiLocationsIdRoute: ApiLocationsIdRoute,
   ApiMediaIdRoute: ApiMediaIdRoute,
@@ -622,6 +684,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiLocationsIndexRoute: ApiLocationsIndexRoute,
   ApiMoviesIndexRoute: ApiMoviesIndexRoute,
   ApiSettingsIndexRoute: ApiSettingsIndexRoute,
+  ApiMoviesIdCastRoute: ApiMoviesIdCastRoute,
   ApiMoviesIdIndexRoute: ApiMoviesIdIndexRoute,
   ApiMoviesIdShotsShotIdRoute: ApiMoviesIdShotsShotIdRoute,
 }

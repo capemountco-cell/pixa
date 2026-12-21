@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Film, Play, Sparkles } from "lucide-react";
+import { Film, PawPrint, Play, Sparkles } from "lucide-react";
 
 import { EmptyState, PageHeader, StatusBadge } from "@/components/studio/AppShell";
 import { STAGES } from "@/domain/settings";
@@ -57,6 +57,7 @@ function MoviesPage() {
           </Link>
         }
       />
+      <PetBanner />
       {q.isLoading ? (
         <Grid>
           {Array.from({ length: 4 }).map((_, i) => (
@@ -91,6 +92,32 @@ function MoviesPage() {
   );
 }
 
+function PetBanner() {
+  return (
+    <div className="px-6 pb-6 md:px-10">
+      <Link
+        to="/pets"
+        className="flex items-center gap-4 rounded-2xl bg-card p-4 ring-1 ring-border transition hover:ring-primary/40"
+      >
+        <div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary">
+          <PawPrint className="h-6 w-6" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="font-display text-lg font-semibold leading-tight">
+            Make a movie starring your pets
+          </div>
+          <div className="text-sm text-muted-foreground">
+            Upload their photos, say who they are and what happens. They talk, too.
+          </div>
+        </div>
+        <span className="hidden rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground sm:block">
+          Start
+        </span>
+      </Link>
+    </div>
+  );
+}
+
 function Grid({ children }: { children: React.ReactNode }) {
   return (
     <div className="grid grid-cols-2 gap-5 px-6 sm:grid-cols-3 md:px-10 lg:grid-cols-4 xl:grid-cols-5">
@@ -102,7 +129,12 @@ function Grid({ children }: { children: React.ReactNode }) {
 function MovieCard({ m }: { m: MovieSummary }) {
   const live = m.status === "running" || m.status === "queued";
   return (
-    <Link to="/movies/$id" params={{ id: m.id }} className="group block" data-testid="movie-card">
+    <Link
+      to={m.isPetMovie ? "/pets/$id" : "/movies/$id"}
+      params={{ id: m.id }}
+      className="group block"
+      data-testid="movie-card"
+    >
       <div className="relative aspect-[9/16] overflow-hidden rounded-2xl bg-card ring-1 ring-border transition group-hover:ring-primary/40">
         {m.thumbnailUrl ? (
           <img

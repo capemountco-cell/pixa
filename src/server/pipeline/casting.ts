@@ -72,6 +72,12 @@ function identityText(c: CharacterRow, wardrobeId?: string): string {
   return `${p.name}: ${p.facial_identity}. Skin: ${p.skin_tone}. Eyes: ${p.eyes}. Hair: ${p.hair.style}, ${p.hair.color}. Body: ${p.body_proportions}. Accessories: ${p.signature_accessories.join(", ") || "none"}. Wardrobe: ${w?.description ?? "signature outfit"}.`;
 }
 
+/** A redraw the owner asked for gets new images even when the description is unchanged. */
+function sheetRev(c: CharacterRow): string {
+  const rev = Number((c.profile as { sheet_rev?: unknown }).sheet_rev ?? 0);
+  return rev > 0 ? `:r${rev}` : "";
+}
+
 function sourceRefIds(refs: Record<string, string>): string[] {
   return Object.entries(refs)
     .filter(([k]) => k.startsWith("source") || k === "upload")
@@ -139,7 +145,7 @@ export async function prepareCharacters(
         role: "character_ref",
         // Animal keys include the prompt, so a corrected profile yields a fresh image
         // instead of the cached one; identical prompts still never pay twice.
-        purposeKey: `char:${c.id}:${view}:${isHumanCharacter(c.profile) ? "v1" : `a-${createHash("sha256").update(prompt).digest("hex").slice(0, 12)}`}`,
+        purposeKey: `char:${c.id}:${view}:${isHumanCharacter(c.profile) ? "v1" : `a-${createHash("sha256").update(prompt).digest("hex").slice(0, 12)}`}${sheetRev(c)}`,
         universeId: movie.universe_id,
         movieId: movie.id,
         ...(onWait ? { onWait } : {}),

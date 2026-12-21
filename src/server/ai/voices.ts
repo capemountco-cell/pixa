@@ -24,6 +24,22 @@ export function isElevenModel(model: string): boolean {
 }
 
 /** The speech model that will actually run (ElevenLabs only when a key is configured). */
+const FALLBACK_MUSIC = "stability-ai/stable-audio-2.5";
+
+/** The score model to use: an ElevenLabs model only when ElevenLabs is configured. */
+export function effectiveMusicModel(settings: StudioSettings): string {
+  const m = settings.models.music;
+  return isElevenModel(m) && !elevenLabsEnabled() ? FALLBACK_MUSIC : m;
+}
+
+/** Whether this movie gets a music score: its own choice, else Settings. */
+export function wantsScore(
+  params: { music?: boolean | undefined },
+  settings: StudioSettings,
+): boolean {
+  return params.music ?? settings.production.addScore;
+}
+
 export function effectiveTtsModel(settings: StudioSettings): string {
   const m = settings.models.tts;
   return isElevenModel(m) && !elevenLabsEnabled() ? FALLBACK_TTS : m;
@@ -48,6 +64,24 @@ export function elevenEstimate(modelId: string, chars: number): CostEstimate {
     lines: [
       { metric: "characters", units: chars, unitPrice: elevenUsdPer1kChars(modelId) / 1000, usd },
     ],
+  };
+}
+
+/**
+ * ElevenLabs music API list price, USD per minute (estimate; a subscription bills
+ * credits instead). Billed lengths run from 10 seconds to 5 minutes.
+ */
+export const ELEVEN_MUSIC_USD_PER_MINUTE = 0.8;
+
+export function elevenMusicEstimate(seconds: number): CostEstimate {
+  const minutes = Math.max(10, Math.min(300, seconds)) / 60;
+  const usd = Math.round(minutes * ELEVEN_MUSIC_USD_PER_MINUTE * 10000) / 10000;
+  return {
+    usd,
+    unknown: false,
+    source: "snapshot",
+    retrievedAt: "2026-12-20",
+    lines: [{ metric: "minutes", units: minutes, unitPrice: ELEVEN_MUSIC_USD_PER_MINUTE, usd }],
   };
 }
 

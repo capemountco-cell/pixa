@@ -90,18 +90,32 @@ function character(code: string, name: string, female: boolean, role: string, id
   };
 }
 
-export function fakeAnalyze(ctx: Ctx) {
+/** Pets named in a pet movie brief: "- Name (code CHAR_X, female): looks." */
+function briefPets(prompt: string) {
+  return [...prompt.matchAll(/^- (.+?) \(code (CHAR_[A-Z0-9_]+), (male|female)\): (.*)$/gm)].map(
+    (m) => ({ name: m[1]!, code: m[2]!, female: m[3] === "female", looks: m[4]! }),
+  );
+}
+
+export function fakeAnalyze(ctx: Ctx, prompt = "") {
   const existing =
     (ctx["existing_characters"] as { code: string; name: string }[] | undefined) ?? [];
   const images = Number(ctx["image_count"] ?? 0);
   const roles = ["lead", "jealous rival", "charming newcomer"];
-  const chars = existing.length
-    ? existing.map((c, i) => character(c.code, c.name, i % 2 === 0, roles[i % 3]!, []))
-    : [
-        character("CHAR_ELENA", "Elena", true, "lead", []),
-        character("CHAR_BRUNO", "Bruno", false, "jealous husband", []),
-        character("CHAR_MARCO", "Marco", false, "charming masseur", []),
-      ];
+  const pets = briefPets(prompt);
+  const chars = pets.length
+    ? pets.map((p, i) => ({
+        ...character(p.code, p.name, p.female, roles[i % 3]!, []),
+        species: "cat",
+        facial_identity: p.looks,
+      }))
+    : existing.length
+      ? existing.map((c, i) => character(c.code, c.name, i % 2 === 0, roles[i % 3]!, []))
+      : [
+          character("CHAR_ELENA", "Elena", true, "lead", []),
+          character("CHAR_BRUNO", "Bruno", false, "jealous husband", []),
+          character("CHAR_MARCO", "Marco", false, "charming masseur", []),
+        ];
   for (let i = 0; i < images; i++) chars[i % chars.length]!.source_image_indices.push(i);
   const m = (
     ctx["video_measurements"] as
@@ -482,7 +496,7 @@ export function fakeAdapt(ctx: Ctx, seed: string, prompt: string) {
 export function fakeLlm(task: string, prompt: string, ctx: Ctx, seed: string): unknown {
   switch (task) {
     case "analyze_references":
-      return fakeAnalyze(ctx);
+      return fakeAnalyze(ctx, prompt);
     case "screenplay":
       return fakeScreenplay(ctx, seed);
     case "adapt_screenplay":

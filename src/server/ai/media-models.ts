@@ -1,7 +1,8 @@
 import type { AssetRow } from "../assets";
-import { PredictionFailedError, runPrediction } from "../predictions";
+import { ElevenLabsError, ELEVEN_PREFIX, composeMusic } from "../elevenlabs/client";
+import { PredictionFailedError, runDirectCall, runPrediction } from "../predictions";
 import { SAFER_RETRY, isContentRejection } from "../pipeline/prompts";
-import { elevenSpeech, isElevenModel } from "./voices";
+import { elevenMusicEstimate, elevenSpeech, isElevenModel } from "./voices";
 import { providerUrl } from "../provider-files";
 import { estimate } from "../replicate/pricing";
 import { describedLimit, getModelSchema, validateInput } from "../replicate/schema-registry";
@@ -167,6 +168,7 @@ export async function generateAudioClip(
     negative?: string;
   },
 ): Promise<AssetRow> {
+  if (isElevenModel(opts.model)) return elevenMusic(opts);
   const info = await getModelSchema(opts.model);
   const p = info.input.properties;
   const input: Record<string, unknown> = { prompt: opts.prompt };
@@ -198,6 +200,39 @@ export async function generateAudioClip(
   });
   const a = res.assets.find((x) => x.kind === "audio");
   if (!a) throw new Error(`Audio model ${opts.model} returned no audio`);
+  return a;
+}
+
+/**
+ * ElevenLabs music, e.g. "elevenlabs/music_v1". Always instrumental. The estimate is the
+ * API list price per minute; a subscription bills credits instead, as the ledger says.
+ */
+async function elevenMusic(
+  opts: CallBase & { model: string; prompt: string; seconds: number; role: string },
+): Promise<AssetRow> {
+  const lengthMs = Math.round(opts.seconds * 1000);
+  const res = await runDirectCall({
+    purposeKey: opts.purposeKey,
+    purpose: opts.role,
+    movieId: opts.movieId ?? null,
+    universeId: opts.universeId ?? null,
+    provider: "elevenlabs",
+    model: opts.model,
+    input: {
+      prompt: opts.prompt,
+      music_length_ms: lengthMs,
+      model_id: opts.model.slice(ELEVEN_PREFIX.length),
+    },
+    estimate: elevenMusicEstimate(opts.seconds),
+    costBasis: "minutes × ElevenLabs music list price (estimate; plans bill credits)",
+    outputRole: opts.role,
+    outputExt: ".mp3",
+    produce: () => composeMusic({ prompt: opts.prompt, lengthMs }),
+    isPermanentError: (e) =>
+      e instanceof ElevenLabsError && e.status >= 400 && e.status < 500 && e.status !== 429,
+  });
+  const a = res.assets.find((x) => x.kind === "audio");
+  if (!a) throw new Error("ElevenLabs returned no music");
   return a;
 }
 

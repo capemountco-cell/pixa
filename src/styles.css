@@ -157,6 +157,21 @@
     font-size: 0.8125rem;
     outline: none;
   }
+  /* Phone-sized form fields: 16px text so iOS does not zoom in on focus. */
+  .pet-input {
+    width: 100%;
+    min-height: 2.75rem;
+    border-radius: 0.65rem;
+    border: 1px solid var(--input);
+    background: var(--background);
+    padding: 0.55rem 0.75rem;
+    font-size: 1rem;
+    outline: none;
+  }
+  .pet-input:focus {
+    border-color: color-mix(in oklch, var(--primary) 50%, transparent);
+    box-shadow: 0 0 0 3px var(--ring);
+  }
   .input:focus {
     border-color: color-mix(in oklch, var(--primary) 50%, transparent);
     box-shadow: 0 0 0 3px var(--ring);

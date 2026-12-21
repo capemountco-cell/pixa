@@ -3,7 +3,14 @@ import type { MovieParams, StudioSettings } from "@/domain/settings";
 import { getModelSchema } from "../replicate/schema-registry";
 import { estimate, round, type CostEstimate } from "../replicate/pricing";
 import { pickResolution, videoCapabilities } from "../ai/video";
-import { effectiveTtsModel, elevenEstimate, isElevenModel } from "../ai/voices";
+import {
+  effectiveMusicModel,
+  effectiveTtsModel,
+  elevenEstimate,
+  elevenMusicEstimate,
+  isElevenModel,
+  wantsScore,
+} from "../ai/voices";
 
 export interface MovieCostEstimate {
   total: number;
@@ -118,17 +125,21 @@ export async function estimateMovieCost(
       tts,
     );
   }
-  if (settings.production.addScore)
+  if (wantsScore(params, settings)) {
+    const music = effectiveMusicModel(settings);
     add(
       "Score",
-      await estimate(settings.models.music, {
-        audio_output_count: 1,
-        audio_output_duration_seconds: params.durationSeconds,
-        predict_time_seconds: 40,
-      }),
-      `${settings.models.music} · one ${params.durationSeconds}s cue`,
-      settings.models.music,
+      isElevenModel(music)
+        ? elevenMusicEstimate(params.durationSeconds)
+        : await estimate(music, {
+            audio_output_count: 1,
+            audio_output_duration_seconds: params.durationSeconds,
+            predict_time_seconds: 40,
+          }),
+      `${music} · one ${params.durationSeconds}s cue${isElevenModel(music) ? " · list price; your plan uses credits" : ""}`,
+      music,
     );
+  }
   if (settings.production.addPostSfx)
     add(
       "Sound effects",

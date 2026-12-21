@@ -605,6 +605,29 @@ export async function startFakeReplicate(opts: FakeReplicateOptions): Promise<Fa
       savedVoices.push(v);
       return send(res, 200, v);
     }
+    if (req.method === "POST" && ver === "v1" && a === "music" && !b) {
+      eleven["music"] = (eleven["music"] ?? 0) + 1;
+      const ms = Number(body.music_length_ms);
+      if (!String(body.prompt ?? "").trim()) return send(res, 422, { detail: "prompt required" });
+      if (!(ms >= 10_000 && ms <= 300_000))
+        return send(res, 422, { detail: "music_length_ms must be 10000-300000" });
+      await ffmpeg([
+        "-f",
+        "lavfi",
+        "-t",
+        (ms / 1000).toFixed(2),
+        "-i",
+        "aevalsrc='0.2*sin(2*PI*220*t)+0.15*sin(2*PI*330*t)':s=44100",
+        "-c:a",
+        "libmp3lame",
+        "-b:a",
+        "128k",
+        tmp,
+      ]);
+      res.writeHead(200, { "content-type": "audio/mpeg" });
+      createReadStream(tmp).pipe(res);
+      return;
+    }
     if (req.method === "GET" && ver === "v2" && a === "voices") {
       eleven["voices"] = (eleven["voices"] ?? 0) + 1;
       const g = url.searchParams.get("gender");
