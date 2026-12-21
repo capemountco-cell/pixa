@@ -9,6 +9,10 @@ export default defineConfig({
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
     include: ["src/**/*.{test,spec}.{ts,tsx}"],
+    // Pipeline tests each spin up a database, fake provider and FFmpeg renders;
+    // keep parallelism modest so they don't starve each other of CPU.
+    maxWorkers: 3,
+    testTimeout: 30_000,
   },
   resolve: {
     alias: { "@": path.resolve(__dirname, "./src") },
